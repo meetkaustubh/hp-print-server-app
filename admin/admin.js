@@ -76,6 +76,7 @@
 
     const alerts = $('alerts'); alerts.replaceChildren();
     const add = (t, cls = '') => alerts.append(el('div', { className: 'alert ' + cls, textContent: t }));
+    if (stats.refund_requests) add(`${stats.refund_requests} customer(s) asked for a refund. Open Jobs, check the email, then press Refund on that job.`, 'warn');
     if (stats.needs_attention) add(`${stats.needs_attention} refund(s) failed. Open Jobs and use “Retry refund”, or refund from the Razorpay dashboard.`);
     if (!pr.status.ready) add(`Printer not ready: ${pr.status.detail || pr.status.state}`);
     if (settings.test_mode) add('TEST MODE is ON: customers see simulated payments. Turn it off in Test lab before going live.', 'warn');
@@ -139,7 +140,7 @@
       );
       const tag = (t, c) => el('span', { className: 'badge ' + c, textContent: t, style: 'margin-left:6px' });
       const st = el('td', { className: 'wrap' }, el('span', { className: 'badge' + (BAD.has(j.status) ? ' bad' : ['uploaded', 'awaiting_payment', 'refunded'].includes(j.status) ? ' grey' : ''), textContent: j.status.replace('_', ' ') }));
-      if (j.test) st.append(tag('TEST', 'grey')); if (j.source === 'admin') st.append(tag('ADMIN · FREE', 'grey'));
+      if (j.refund_requested) st.append(tag('REFUND REQUESTED', 'bad')); if (j.test) st.append(tag('TEST', 'grey')); if (j.source === 'admin') st.append(tag('ADMIN · FREE', 'grey'));
       if (withActions) { if (j.error) st.append(el('small', { textContent: j.error })); if (j.payment_id) st.append(el('small', { textContent: j.payment_id })); }
       tr.append(st);
       if (withActions) {

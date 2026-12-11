@@ -149,25 +149,64 @@ test('webhook: bad signature rejected; mismatched amount ignored; valid one prin
   await H.waitFor(() => status(id) === 'done');
 });
 
-test('print failure triggers one automatic full refund; a second refund is refused', async () => {
+test('print failure is NOT refunded automatically: customer can print again or request a refund; admin refunds once', async () => {
   const { id, co } = await newOrder(2);
+  const batch = co.json.batch.id;
   ctx.printer._state.fail = true;
   await pay(co, 'pay_fail1');
-  await H.waitFor(() => status(id) === 'refunded');
+  await H.waitFor(() => status(id) === 'failed');
+  assert.equal(ctx.rz.calls.refunds.filter(x => x.url.includes('pay_fail1')).length, 0, 'no automatic refund');
+  let job = (await ctx.api('GET', `/api/batches/${batch}`)).json.batch.jobs[0];
+  assert.equal(job.can_retry, true); assert.equal(job.can_request_refund, true);
+  // printer is fixed: the customer prints again
   ctx.printer._state.fail = false;
-  const r = ctx.rz.calls.refunds.filter(x => x.url.includes('pay_fail1'));
-  assert.equal(r.length, 1); assert.equal(r[0].body.amount, 2000);
-  assert.equal((await ctx.jobs.refund(id, 'again')).ok, false);
-  assert.equal(ctx.rz.calls.refunds.filter(x => x.url.includes('pay_fail1')).length, 1);
+  assert.equal((await ctx.api('POST', `/api/batches/${batch}/jobs/${id}/retry`, {})).status, 200);
+  await H.waitFor(() => status(id) === 'done');
+  assert.equal(ctx.rz.calls.refunds.length, 0);
 });
 
-test('multi-document: when one document fails, only that document is refunded (partial refund)', async () => {
+test('refund request is recorded, blocks further retries, and the admin refund runs exactly once', async () => {
+  const { id, co } = await newOrder(2);
+  const batch = co.json.batch.id;
+  ctx.printer._state.fail = true;
+  await pay(co, 'pay_fail3');
+  await H.waitFor(() => status(id) === 'failed');
+  ctx.printer._state.fail = false;
+  const wrong = await ctx.api('POST', `/api/batches/${'a'.repeat(32)}/jobs/${id}/refund-request`, {});
+  assert.equal(wrong.status, 404, 'needs the right order id');
+  assert.equal((await ctx.api('POST', `/api/batches/${batch}/jobs/${id}/refund-request`, {})).status, 200);
+  assert.equal((await ctx.api('POST', `/api/batches/${batch}/jobs/${id}/retry`, {})).status, 409);
+  assert.equal(ctx.jobs.stats().refund_requests >= 1, true);
+  assert.equal(ctx.rz.calls.refunds.length, 0, 'still nothing refunded until the admin acts');
+  assert.equal((await ctx.jobs.refund(id, 'admin')).ok, true);
+  const r = ctx.rz.calls.refunds.filter(x => x.url.includes('pay_fail3'));
+  assert.equal(r.length, 1); assert.equal(r[0].body.amount, 2000);
+  assert.equal((await ctx.jobs.refund(id, 'again')).ok, false);
+});
+
+test('retries are limited', async () => {
+  const { id, co } = await newOrder(1);
+  const batch = co.json.batch.id;
+  ctx.printer._state.fail = true;
+  await pay(co, 'pay_fail4');
+  await H.waitFor(() => status(id) === 'failed');
+  for (let i = 0; i < 2; i++) {
+    assert.equal((await ctx.api('POST', `/api/batches/${batch}/jobs/${id}/retry`, {})).status, 200);
+    await H.waitFor(() => status(id) === 'failed' && ctx.jobs.retries(id) === i + 1);
+  }
+  assert.equal((await ctx.api('POST', `/api/batches/${batch}/jobs/${id}/retry`, {})).status, 409);
+  ctx.printer._state.fail = false;
+});
+
+test('multi-document: when one document fails, only that document can be refunded (partial refund by the admin)', async () => {
   const a = await upload(2, 'good.pdf'), b = await upload(3, 'bad.pdf');
   const co = await ctx.api('POST', '/api/checkout', { items: [{ id: a, ...defaults }, { id: b, ...defaults, color: true }] }); // 1000 + 3000
   ctx.printer._state.failIf = job => job.pages === '' && job.color === true;
   await pay(co, 'pay_partial');
-  await H.waitFor(() => status(a) === 'done' && status(b) === 'refunded');
+  await H.waitFor(() => status(a) === 'done' && status(b) === 'failed');
   ctx.printer._state.failIf = null;
+  assert.equal(ctx.rz.calls.refunds.filter(x => x.url.includes('pay_partial')).length, 0);
+  assert.equal((await ctx.jobs.refund(b, 'admin')).ok, true);
   const r = ctx.rz.calls.refunds.filter(x => x.url.includes('pay_partial'));
   assert.equal(r.length, 1); assert.equal(r[0].body.amount, 3000);
   const v = (await ctx.api('GET', `/api/batches/${co.json.batch.id}`)).json.batch;
@@ -178,14 +217,16 @@ test('refund gateway failure shows as refund_failed; operator retry works', asyn
   const { id, co } = await newOrder(2);
   ctx.printer._state.fail = true; ctx.rz.state.refundStatus = 500;
   await pay(co, 'pay_fail2');
-  await H.waitFor(() => status(id) === 'refund_failed');
+  await H.waitFor(() => status(id) === 'failed');
+  assert.equal((await ctx.jobs.refund(id, 'admin')).ok, false);
+  assert.equal(status(id), 'refund_failed');
   ctx.printer._state.fail = false; ctx.rz.state.refundStatus = 200;
   assert.equal((await ctx.api('GET', `/api/jobs/${id}`)).json.job.payment_id, 'pay_fail2');
   assert.equal((await ctx.jobs.refund(id, 'retry')).ok, true);
   assert.equal(status(id), 'refunded');
 });
 
-test('paid job waits for a stopped printer, then refunds after the grace period', async () => {
+test('paid job waits for a stopped printer, then is marked failed (customer decides) after the grace period', async () => {
   const { id, co } = await newOrder(2);
   ctx.printer._state.ready = false;
   await pay(co, 'pay_stopped');
@@ -193,7 +234,8 @@ test('paid job waits for a stopped printer, then refunds after the grace period'
   assert.equal(status(id), 'queued');
   ctx.db.prepare('UPDATE jobs SET queued_at=? WHERE id=?').run(Date.now() - 4 * 60_000, id);
   await ctx.jobs.processQueue();
-  assert.equal(status(id), 'refunded');
+  assert.equal(status(id), 'failed');
+  assert.equal(ctx.rz.calls.refunds.filter(x => x.url.includes('pay_stopped')).length, 0);
   ctx.printer._state.ready = true;
 });
 

@@ -465,7 +465,9 @@
     try {
       const { batch } = await api('GET', `/api/batches/${batchId}`);
       renderStatus(batch);
-      if (batch.finished) { try { sessionStorage.removeItem(KEY_BATCH); } catch {} return; }
+      const waiting = (batch.jobs || []).some(j => j.status === 'failed' && (j.can_retry || j.can_request_refund));   // customer still has a choice to make
+      if (batch.finished && !waiting) { try { sessionStorage.removeItem(KEY_BATCH); } catch {} return; }
+      pollTimer = setTimeout(poll, batch.finished ? 6000 : 2000); return;
     } catch { /* transient */ }
     pollTimer = setTimeout(poll, 2000);
   }
@@ -477,20 +479,36 @@
     if (b.awaiting_payment || !js.length) { title = 'Confirming payment'; text = 'This only takes a moment.'; }
     else if (!b.finished) { title = printing ? 'Printing…' : 'Payment received'; text = printing ? 'Your pages are on their way out.' : 'Waiting for the printer to be free.'; }
     else if (done === js.length) { title = 'All done!'; text = js.find(j => j.pickup_message)?.pickup_message || 'Please collect your pages.'; icon = SICON.ok; }
-    else if (done > 0) { title = `${plural(done, 'document')} printed`; text = `${plural(bad, 'document')} could not be printed${b.refunded_amount ? ` and ${money(b.refunded_amount)} is being refunded automatically (5–7 working days)` : ''}.`; icon = SICON.ok; }
-    else { title = 'Printing failed'; isBad = true; icon = SICON.bad; text = b.refunded_amount ? `Your ${money(b.refunded_amount)} is being refunded automatically (5–7 working days).` : 'Something went wrong while printing.'; }
+    else if (done > 0) { title = `${plural(done, 'document')} printed`; text = `${plural(bad, 'document')} could not be printed${b.refunded_amount ? ` and ${money(b.refunded_amount)} has been refunded` : ''}. Choose what to do about it below.`; icon = SICON.ok; }
+    else { title = 'Printing failed'; isBad = true; icon = SICON.bad; text = js.some(j => j.status === 'failed') ? 'Something went wrong while printing. Choose what you would like to do below.' : b.refunded_amount ? `Your ${money(b.refunded_amount)} has been refunded (5–7 working days to reach you).` : 'Something went wrong while printing.'; }
     const icn = $('statusIcon'); icn.className = 'bigicon' + (isBad ? ' bad' : ''); icn.innerHTML = icon;
     $('statusTitle').textContent = title; $('statusText').textContent = text;
-    $('statusDocs').replaceChildren(...js.map(j => h('li', { class: `sd ${j.status}` }, h('span', { class: 'sdn', text: j.original_name }), h('span', { class: 'sds', text: statusWord(j) }))));
+    $('statusDocs').replaceChildren(...js.map(j => h('li', { class: `sd ${j.status}` }, h('span', { class: 'sdn', text: j.original_name }), h('span', { class: 'sds', text: statusWord(j) }), j.status === 'failed' ? failedChoices(b, j) : null)));
     const reached = b.awaiting_payment ? 0 : !b.finished ? (printing ? 2 : 1) : 3;
     $('steps').querySelectorAll('li').forEach((li, i) => li.classList.toggle('on', reached > i || (i === 0 && reached >= 1)));
     show($('steps'), !isBad && !(b.finished && bad && !done));
     const failedJob = js.find(j => j.status === 'refund_failed');
     const ref = $('statusRef');
     if (failedJob) { ref.textContent = `A refund needs manual handling. Payment ID: ${failedJob.payment_id}${failedJob.support_contact ? ' · Contact: ' + failedJob.support_contact : ''}`; show(ref, true); } else show(ref, false);
-    show($('again'), !!b.finished);
+    show($('again'), !!b.finished && !js.some(j => j.status === 'failed' && (j.can_retry || j.can_request_refund)));   // keep the choice on screen until made
   }
-  const statusWord = j => ({ awaiting_payment: 'Waiting for payment', queued: 'In queue', printing: 'Printing…', done: 'Printed ✓', failed: 'Failed', refunded: 'Refunded', refund_failed: 'Refund pending', expired: 'Expired' }[j.status] || j.status);
+  /* A failed print: the customer chooses between printing again and asking for a refund. Nothing is refunded automatically. */
+  function failedChoices(b, j) {
+    const contact = j.support_contact || '', email = (/[^\s@]+@[^\s@]+\.[^\s@]+/.exec(contact) || [])[0];
+    const act = (path, label, cls) => h('button', { class: 'btn ' + cls, type: 'button', text: label, onclick: async ev => {
+      const btn = ev.currentTarget; btn.disabled = true;
+      try { const r = await api('POST', `/api/batches/${b.id}/jobs/${j.id}/${path}`, {}); renderStatus(r.batch); if (path === 'retry') poll(); }
+      catch (e) { btn.disabled = false; btn.textContent = e.message; }
+    } });
+    if (j.refund_requested) {
+      const mail = email ? `mailto:${email}?subject=${encodeURIComponent('Refund request for ' + j.original_name)}&body=${encodeURIComponent(`Hello,\n\nMy print failed and I would like a refund.\n\nDocument: ${j.original_name}\nAmount: ${money(j.amount)}\nPayment ID: ${j.payment_id}\nOrder: ${b.id.slice(0, 8)}\n\nThank you.`)}` : null;
+      return h('div', { class: 'sdact' }, h('p', { class: 'sdnote', text: `Refund requested. Please email ${contact || 'the shop'} with this Payment ID so we can send it: ${j.payment_id}` }), mail ? h('a', { class: 'btn primary', href: mail, text: 'Email for refund' }) : null);
+    }
+    return h('div', { class: 'sdact' },
+      j.can_retry ? act('retry', 'Print it again', 'primary') : h('p', { class: 'sdnote', text: 'This document can no longer be printed again.' }),
+      j.can_request_refund ? act('refund-request', 'I want a refund', '') : null);
+  }
+  const statusWord = j => ({ awaiting_payment: 'Waiting for payment', queued: 'In queue', printing: 'Printing…', done: 'Printed ✓', failed: 'Needs your decision', refunded: 'Refunded', refund_failed: 'Refund pending', expired: 'Expired' }[j.status] || j.status);
   function reset() { clearTimeout(pollTimer); batchId = null; busy = false; docs.forEach(d => { try { d.pdf?.destroy(); } catch {} }); docs = []; $('cartList').replaceChildren(); try { sessionStorage.removeItem(KEY_BATCH); sessionStorage.removeItem(KEY_CART); } catch {} showPickError(''); loadConfig(); layout(); showScreen('cart'); }
 
   /* ---------- keep the cart across a refresh ---------- */

@@ -65,15 +65,18 @@ test('test mode: simulated payment, success and failure paths, refund outcomes, 
   // paid + printed
   assert.equal((await ctx.api('POST', '/api/checkout/test-pay', { batch_id: t.batch, outcome: 'success' }, X)).json.ok, true);
   await H.waitFor(() => ctx.jobs.get(t.id).status === 'done', 8000);
-  // print fails -> automatic simulated refund
+  // print fails -> no automatic refund; the admin refunds (simulated), and a failed refund shows as refund_failed
   ctx.settings.set({ test_print_outcome: 'fail' });
   t = await run(); await ctx.api('POST', '/api/checkout/test-pay', { batch_id: t.batch, outcome: 'success' }, X);
-  await H.waitFor(() => ctx.jobs.get(t.id).status === 'refunded', 8000);
+  await H.waitFor(() => ctx.jobs.get(t.id).status === 'failed', 8000);
+  assert.equal(ctx.jobs.get(t.id).refund_id, null);
+  assert.equal((await ctx.jobs.refund(t.id, 'admin')).ok, true);
   assert.match(ctx.jobs.get(t.id).refund_id, /^rfnd_test_/);
-  // print fails and refund fails -> needs attention
   ctx.settings.set({ test_refund_outcome: 'fail' });
   t = await run(); await ctx.api('POST', '/api/checkout/test-pay', { batch_id: t.batch, outcome: 'success' }, X);
-  await H.waitFor(() => ctx.jobs.get(t.id).status === 'refund_failed', 8000);
+  await H.waitFor(() => ctx.jobs.get(t.id).status === 'failed', 8000);
+  assert.equal((await ctx.jobs.refund(t.id, 'admin')).ok, false);
+  assert.equal(ctx.jobs.get(t.id).status, 'refund_failed');
   assert.equal(ctx.jobs.stats().total_revenue, 0, 'test payments never count as revenue');
   // test endpoints are dead when test mode is off
   ctx.settings.set({ test_mode: false });

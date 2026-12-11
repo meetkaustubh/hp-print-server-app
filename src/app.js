@@ -141,6 +141,13 @@ function createApp({ settings, printer, jobs, auth }) {
   });
 
   // The normalised PDF, so the browser can draw page thumbnails (works for converted Office files and images too).
+  app.post('/api/batches/:batch/jobs/:id/retry', limiter(20, 60), (req, res, next) => {
+    try { jobs.customerRetry(req.params.batch, req.params.id); res.json({ batch: jobs.batchView(req.params.batch) }); } catch (e) { next(e); }
+  });
+  app.post('/api/batches/:batch/jobs/:id/refund-request', limiter(20, 60), (req, res, next) => {
+    try { jobs.customerRefundRequest(req.params.batch, req.params.id); res.json({ batch: jobs.batchView(req.params.batch) }); } catch (e) { next(e); }
+  });
+
   app.get('/api/jobs/:id/pdf', (req, res) => {
     const job = jobs.get(req.params.id);
     if (!job || !job.file_path || !['uploaded', 'awaiting_payment'].includes(job.status) || !fs.existsSync(job.file_path)) return res.status(404).json({ error: 'Not found' });
