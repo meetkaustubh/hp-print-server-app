@@ -3,10 +3,13 @@
 #   sudo ./deploy/install.sh [--hostname printnimbus]
 set -euo pipefail
 
-NEW_HOST=""
+NEW_HOST=""; REMOTE=0; REPO="https://github.com/meetkaustubh/hp-print-server-app.git"; BRANCH=main
 while [ $# -gt 0 ]; do
   case "$1" in
     --hostname) NEW_HOST="${2:?hostname required}"; shift ;;
+    --remote) REMOTE=1 ;;
+    --repo) REPO="${2:?repo url required}"; shift ;;
+    --branch) BRANCH="${2:?branch required}"; shift ;;
     *) echo "Unknown option: $1" >&2; exit 2 ;;
   esac; shift
 done
@@ -18,7 +21,7 @@ export DEBIAN_FRONTEND=noninteractive
 
 echo "==> Installing system packages"
 apt-get update -y
-apt-get install -y --no-install-recommends cups cups-filters poppler-utils ghostscript avahi-daemon curl ca-certificates rsync
+apt-get install -y --no-install-recommends cups cups-filters poppler-utils ghostscript avahi-daemon curl ca-certificates rsync git
 
 need_node=1
 if command -v node >/dev/null; then
@@ -48,12 +51,18 @@ fi
 
 [ -n "$NEW_HOST" ] && { hostnamectl set-hostname "$NEW_HOST"; echo "==> Hostname set to $NEW_HOST (reachable as $NEW_HOST.local)"; }
 
-echo "==> Installing service"
+echo "==> Installing service and auto-updater"
 cp "$APP/deploy/printnimbus.service" /etc/systemd/system/printnimbus.service
+cp "$APP/deploy/printnimbus-update.service" "$APP/deploy/printnimbus-update.timer" /etc/systemd/system/
+printf 'REPO=%s\nBRANCH=%s\nAUTO_UPDATE=1\n' "$REPO" "$BRANCH" > /etc/printnimbus-update.conf
+ln -sf "$APP/deploy/update.sh" /usr/local/bin/pn-update
 systemctl daemon-reload
 CODE=$(sudo -u printnimbus env DATA_DIR="$DATA" node --disable-warning=ExperimentalWarning "$APP/src/cli.js" init | sed -n 's/^Setup code: //p')
 systemctl enable --now cups avahi-daemon
 systemctl enable --now printnimbus
+systemctl enable --now printnimbus-update.timer
+
+if [ "$REMOTE" -eq 1 ]; then "$APP/deploy/remote-access.sh" || echo "Remote access setup did not finish. Run: sudo $APP/deploy/remote-access.sh"; fi
 
 IP=$(hostname -I | awk '{print $1}')
 echo
@@ -63,5 +72,6 @@ echo "   Open:        http://${IP}/   (or http://$(hostname).local/)"
 echo "   Admin:       http://${IP}/admin"
 [ -n "$CODE" ] && echo "   Setup code:  $CODE   (also in PRINTNIMBUS-SETUP-CODE.txt on the boot partition)"
 [ -f /var/lib/printnimbus/module-number.txt ] && echo "   Module no.:  $(cat /var/lib/printnimbus/module-number.txt)   (your admin sign-in name; print it on the unit label)"
+echo " Updates:     automatic from GitHub every 15 min ($REPO). Now: sudo pn-update"
 echo " Next: add your printer ->  sudo $APP/deploy/add-printer.sh"
 echo "================================================================"
