@@ -167,6 +167,11 @@
     try { await api('DELETE', `/api/admin/jobs/${j.id}/file`); toast('File deleted'); } catch (e) { toast(e.message); }
     loadJobs();
   }
+  $('testEmail').addEventListener('click', async () => {
+    const m = $('testEmailMsg'); m.textContent = 'Sending…'; m.className = 'small muted';
+    try { const r = await api('POST', '/api/admin/test-email', {}); m.textContent = `Sent to ${r.to}. Check that inbox (and spam).`; m.className = 'small ok'; }
+    catch (e) { m.textContent = e.message; m.className = 'small error'; }
+  });
   $('deleteAll').addEventListener('click', async () => {
     if (!confirm('Delete all stored files for finished jobs? This cannot be undone.')) return;
     try { const r = await api('POST', '/api/admin/files/delete-all', {}); $('deleteAllMsg').textContent = `${r.deleted} file(s) deleted.`; } catch (e) { $('deleteAllMsg').textContent = e.message; }
@@ -189,6 +194,7 @@
       else inp.value = '';
     }
     $('secretState').textContent = settings.razorpay_key_secret_set ? 'A secret is saved. Leave blank to keep it.' : '';
+    $('smtpState').textContent = settings.smtp_pass_set ? 'A password is saved. Leave blank to keep it.' : '';
     $('whState').textContent = settings.razorpay_webhook_secret_set ? 'A secret is saved. Leave blank to keep it.' : '';
     $('whUrl').textContent = `${location.origin}/api/razorpay/webhook`;
     toggleRz();

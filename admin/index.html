@@ -161,6 +161,15 @@
             </div>
             <small class="muted">Pages × copies across all documents in one order. Leave a bulk price at 0 to keep the normal price for it.</small>
           </div>
+          <div class="card"><h2>Email (refund requests)</h2>
+            <p class="muted small">When a customer asks for a refund, the app emails the support address above automatically. Use a mail account you own. For Gmail: server <b>smtp.gmail.com</b>, port <b>465</b>, your Gmail address, and an <b>App password</b> (Google Account → Security → 2-Step Verification → App passwords), not your normal password.</p>
+            <div class="two"><label>Mail server <input name="smtp_host" placeholder="smtp.gmail.com" spellcheck="false"></label><label>Port <input name="smtp_port" type="number" min="1" max="65535"></label></div>
+            <label>Username (usually your email) <input name="smtp_user" autocomplete="off" spellcheck="false"></label>
+            <label>Password / app password <input name="smtp_pass" type="password" autocomplete="new-password" spellcheck="false"><small class="muted" id="smtpState"></small></label>
+            <label>Send from (optional) <input name="smtp_from" placeholder="same as username" spellcheck="false"></label>
+            <div class="row"><button class="btn" id="testEmail" type="button">Send a test email</button><span id="testEmailMsg" class="small muted"></span></div>
+            <small class="muted">Save settings first, then send the test.</small>
+          </div>
           <div class="card"><h2>Payments</h2>
             <label>Mode
               <select name="payment_mode"><option value="free">Free (no payment, good for testing or private use)</option><option value="razorpay">Razorpay (customers pay before printing)</option></select></label>

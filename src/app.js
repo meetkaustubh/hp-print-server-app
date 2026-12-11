@@ -1,4 +1,5 @@
 'use strict';
+const { sendMail } = require('./mailer');
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const os = require('node:os');
@@ -145,7 +146,7 @@ function createApp({ settings, printer, jobs, auth }) {
     try { jobs.customerRetry(req.params.batch, req.params.id); res.json({ batch: jobs.batchView(req.params.batch) }); } catch (e) { next(e); }
   });
   app.post('/api/batches/:batch/jobs/:id/refund-request', limiter(20, 60), (req, res, next) => {
-    try { jobs.customerRefundRequest(req.params.batch, req.params.id); res.json({ batch: jobs.batchView(req.params.batch) }); } catch (e) { next(e); }
+    try { jobs.customerRefundRequest(req.params.batch, req.params.id, req.body && req.body.contact); res.json({ batch: jobs.batchView(req.params.batch) }); } catch (e) { next(e); }
   });
 
   app.get('/api/jobs/:id/pdf', (req, res) => {
@@ -215,7 +216,7 @@ function createApp({ settings, printer, jobs, auth }) {
   admin.get('/settings', (req, res) => res.json(settings.adminView()));
   admin.put('/settings', (req, res) => {
     const patch = { ...(req.body || {}) };
-    for (const k of ['razorpay_key_secret', 'razorpay_webhook_secret']) if (patch[k] === '') delete patch[k]; // blank = keep existing
+    for (const k of ['razorpay_key_secret', 'razorpay_webhook_secret', 'smtp_pass']) if (patch[k] === '') delete patch[k]; // blank = keep existing
     if (patch.payment_mode === 'razorpay') {
       const merged = { ...settings.all(), ...patch };
       if (!merged.razorpay_key_id || !merged.razorpay_key_secret) return res.status(400).json({ error: 'Enter the Razorpay Key ID and Key Secret before turning on payments.' });
@@ -224,6 +225,11 @@ function createApp({ settings, printer, jobs, auth }) {
     if (!r.ok) return res.status(400).json({ error: 'Some values are invalid', fields: r.errors });
     statusCache = { at: 0, value: null };
     res.json(settings.adminView());
+  });
+  admin.post('/test-email', async (req, res) => {
+    const to = jobs.supportEmail() || settings.get('smtp_user');
+    const r = await sendMail(settings, { to, subject: `${settings.get('business_name')}: test email`, text: 'This is a test email from your Print Nimbus kiosk. Refund requests will be sent to this address.' });
+    r.ok ? res.json({ ok: true, to }) : res.status(502).json({ error: r.error });
   });
   admin.get('/printers', async (req, res) => res.json({ printers: await printer.list(), status: await printer.status(settings.get('printer_name')) }));
   admin.post('/test-print', async (req, res, next) => {

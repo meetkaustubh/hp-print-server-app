@@ -174,7 +174,12 @@ test('refund request is recorded, blocks further retries, and the admin refund r
   ctx.printer._state.fail = false;
   const wrong = await ctx.api('POST', `/api/batches/${'a'.repeat(32)}/jobs/${id}/refund-request`, {});
   assert.equal(wrong.status, 404, 'needs the right order id');
-  assert.equal((await ctx.api('POST', `/api/batches/${batch}/jobs/${id}/refund-request`, {})).status, 200);
+  ctx.settings.set({ support_contact: 'owner@example.com', smtp_host: '127.0.0.1', smtp_port: 1, smtp_user: 'me@example.com', smtp_pass: 'x' });
+  const rr = await ctx.api('POST', `/api/batches/${batch}/jobs/${id}/refund-request`, { contact: 'cust@example.com' });
+  assert.equal(rr.status, 200); assert.ok(rr.json.batch);
+  await H.waitFor(() => ctx.db.prepare("SELECT 1 FROM events WHERE job_id=? AND kind='refund_email_failed'").get(id));
+  assert.equal(ctx.jobs.stats().refund_requests >= 1, true, 'the request is saved even if the email cannot be sent');
+  ctx.settings.set({ smtp_host: '', smtp_pass: '' });
   assert.equal((await ctx.api('POST', `/api/batches/${batch}/jobs/${id}/retry`, {})).status, 409);
   assert.equal(ctx.jobs.stats().refund_requests >= 1, true);
   assert.equal(ctx.rz.calls.refunds.length, 0, 'still nothing refunded until the admin acts');

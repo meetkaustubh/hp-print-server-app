@@ -494,19 +494,32 @@
   }
   /* A failed print: the customer chooses between printing again and asking for a refund. Nothing is refunded automatically. */
   function failedChoices(b, j) {
-    const contact = j.support_contact || '', email = (/[^\s@]+@[^\s@]+\.[^\s@]+/.exec(contact) || [])[0];
-    const act = (path, label, cls) => h('button', { class: 'btn ' + cls, type: 'button', text: label, onclick: async ev => {
-      const btn = ev.currentTarget; btn.disabled = true;
-      try { const r = await api('POST', `/api/batches/${b.id}/jobs/${j.id}/${path}`, {}); renderStatus(r.batch); if (path === 'retry') poll(); }
+    const contact = j.support_contact || '';
+    const call = async (path, body, btn) => {
+      btn.disabled = true;
+      try { const r = await api('POST', `/api/batches/${b.id}/jobs/${j.id}/${path}`, body || {}); renderStatus(r.batch); if (path === 'retry') poll(); }
       catch (e) { btn.disabled = false; btn.textContent = e.message; }
-    } });
+    };
     if (j.refund_requested) {
-      const mail = email ? `mailto:${email}?subject=${encodeURIComponent('Refund request for ' + j.original_name)}&body=${encodeURIComponent(`Hello,\n\nMy print failed and I would like a refund.\n\nDocument: ${j.original_name}\nAmount: ${money(j.amount)}\nPayment ID: ${j.payment_id}\nOrder: ${b.id.slice(0, 8)}\n\nThank you.`)}` : null;
-      return h('div', { class: 'sdact' }, h('p', { class: 'sdnote', text: `Refund requested. Please email ${contact || 'the shop'} with this Payment ID so we can send it: ${j.payment_id}` }), mail ? h('a', { class: 'btn primary', href: mail, text: 'Email for refund' }) : null);
+      return h('div', { class: 'sdact' },
+        h('p', { class: 'sdnote', text: j.refund_emailed ? 'Refund requested. We have told the shop, and your money will be sent back once they approve it.' : `Refund requested. If you do not hear back soon, please contact ${contact || 'the shop'}.` }),
+        h('p', { class: 'sdnote', text: `Keep your Payment ID: ${j.payment_id}` }));
     }
-    return h('div', { class: 'sdact' },
-      j.can_retry ? act('retry', 'Print it again', 'primary') : h('p', { class: 'sdnote', text: 'This document can no longer be printed again.' }),
-      j.can_request_refund ? act('refund-request', 'I want a refund', '') : null);
+    const wrap = h('div', { class: 'sdact' });
+    const choices = () => {
+      wrap.replaceChildren(
+        j.can_retry ? h('button', { class: 'btn primary', type: 'button', text: 'Print it again', onclick: ev => call('retry', {}, ev.currentTarget) }) : h('p', { class: 'sdnote', text: 'This document can no longer be printed again.' }),
+        j.can_request_refund ? h('button', { class: 'btn', type: 'button', text: 'I want a refund', onclick: refundForm }) : null);
+    };
+    const refundForm = () => {
+      const inp = h('input', { class: 'sdinput', type: 'text', maxlength: '100', placeholder: 'Your phone number or email (optional)', autocomplete: 'off' });
+      wrap.replaceChildren(
+        h('p', { class: 'sdnote', text: 'We will tell the shop. They check and send the refund to the account you paid from. This can take a few days.' }), inp,
+        h('button', { class: 'btn primary', type: 'button', text: 'Send refund request', onclick: ev => call('refund-request', { contact: inp.value }, ev.currentTarget) }),
+        h('button', { class: 'btn', type: 'button', text: 'Back', onclick: choices }));
+    };
+    choices();
+    return wrap;
   }
   const statusWord = j => ({ awaiting_payment: 'Waiting for payment', queued: 'In queue', printing: 'Printing…', done: 'Printed ✓', failed: 'Needs your decision', refunded: 'Refunded', refund_failed: 'Refund pending', expired: 'Expired' }[j.status] || j.status);
   function reset() { clearTimeout(pollTimer); batchId = null; busy = false; docs.forEach(d => { try { d.pdf?.destroy(); } catch {} }); docs = []; $('cartList').replaceChildren(); try { sessionStorage.removeItem(KEY_BATCH); sessionStorage.removeItem(KEY_CART); } catch {} showPickError(''); loadConfig(); layout(); showScreen('cart'); }
