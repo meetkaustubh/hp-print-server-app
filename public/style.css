@@ -534,3 +534,4 @@ dialog.testpay .link{display:block;margin:14px auto 0}
 .sdact{flex-basis:100%;display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .sdact .btn{min-height:42px;padding:0 18px;font-size:14px;display:inline-flex;align-items:center;text-decoration:none;width:auto}
 .sdnote{flex-basis:100%;margin:0;font-size:13px;color:var(--muted)}
+.sdinput{flex-basis:100%;min-height:42px;padding:0 14px;border:1.5px solid var(--line);border-radius:12px;font:inherit;font-size:14px;background:var(--bg);color:var(--ink)}

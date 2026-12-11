@@ -27,6 +27,7 @@ const DEFAULTS = {
   razorpay_webhook_secret: '',
   retention_minutes: 10,  // how long files are kept after print/failure
   retain_files: false,    // true = admin keeps printed files until deleted by hand
+  smtp_host: '', smtp_port: 465, smtp_user: '', smtp_pass: '', smtp_from: '',   // outgoing email (refund requests)
   notify_webhook: '',     // optional URL (ntfy.sh, Slack, Discord, Telegram relay...) called on failures
   terms_url: '',
   privacy_url: '',
@@ -47,7 +48,7 @@ const DEFAULTS = {
   admin_username: '',     // laptop: chosen at setup. Pi: only used if the board has no serial number
 };
 
-const SECRET_KEYS = new Set(['razorpay_key_secret', 'razorpay_webhook_secret', 'admin_password_hash']);
+const SECRET_KEYS = new Set(['razorpay_key_secret', 'razorpay_webhook_secret', 'smtp_pass', 'admin_password_hash']);
 const ENV_SECRET = {
   razorpay_key_id: 'ENV_RAZORPAY_KEY_ID',
   razorpay_key_secret: 'ENV_RAZORPAY_KEY_SECRET',
@@ -72,6 +73,7 @@ const VALIDATORS = {
   payment_mode: oneOf(['free', 'razorpay']),
   razorpay_key_id: v => { v = str(80)(v); if (v && !/^rzp_(live|test)_[A-Za-z0-9]+$/.test(v)) throw new Error('should look like rzp_live_xxx or rzp_test_xxx'); return v; },
   razorpay_key_secret: str(120), razorpay_webhook_secret: str(120),
+  smtp_host: str(120), smtp_port: int(1, 65535), smtp_user: str(120), smtp_pass: str(200), smtp_from: str(120),
   retention_minutes: int(1, 1440), retain_files: bool,
   color_billing: oneOf(['all', 'per_page']), color_medium_pct: int(1, 100), color_medhigh_pct: int(1, 100), color_high_pct: int(1, 100),
   color_medium_extra: int(0, 1000), color_medhigh_extra: int(0, 1000), color_high_extra: int(0, 1000),
@@ -149,6 +151,7 @@ class Settings {
     }
     out.razorpay_key_secret_set = !!s.razorpay_key_secret;
     out.razorpay_webhook_secret_set = !!s.razorpay_webhook_secret;
+    out.smtp_pass_set = !!s.smtp_pass;
     out.secrets_from_env = Object.entries(ENV_SECRET).filter(([, e]) => config[e]).map(([k]) => k);
     return out;
   }

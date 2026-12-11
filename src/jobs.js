@@ -8,6 +8,7 @@ const { computePrice, isBulk, parsePageRange, compactRange } = require('./pricin
 const { UserError, PAPER } = require('./files');
 const { Razorpay } = require('./payments/razorpay');
 const { notify } = require('./notify');
+const { sendMail } = require('./mailer');
 
 const MIN = 60_000;
 const UNPAID_TTL = 30 * MIN;
@@ -56,7 +57,7 @@ class JobService {
       copies: j.copies, color: !!j.color, duplex: !!j.duplex, paper: j.paper,
       amount: j.amount, currency: j.currency,
       payment_id: ['refunded', 'refund_failed', 'failed'].includes(j.status) ? j.payment_id : undefined,
-      ...(j.status === 'failed' ? { can_retry: this.canRetry(j), refund_requested: this.refundRequested(j.id), can_request_refund: !!j.payment_id } : {}),
+      ...(j.status === 'failed' ? { can_retry: this.canRetry(j), refund_requested: this.refundRequested(j.id), refund_emailed: !!this.db.prepare("SELECT 1 FROM events WHERE job_id=? AND kind='refund_email_sent'").get(j.id), can_request_refund: !!j.payment_id } : {}),
       pickup_message: j.status === 'done' ? this.settings.get('pickup_message') : undefined,
       support_contact: ['refund_failed', 'failed'].includes(j.status) ? this.settings.get('support_contact') : undefined,
     };
@@ -79,15 +80,33 @@ class JobService {
   }
 
   /** Customer: asks for a refund. Nothing is refunded automatically; the owner refunds from the admin page. */
-  customerRefundRequest(batchId, id) {
+  supportEmail() { return (/[^\s@<>",;]+@[^\s@<>",;]+\.[^\s@<>",;]+/.exec(this.settings.get('support_contact') || '') || [])[0] || ''; }
+
+  customerRefundRequest(batchId, id, contact = '') {
     const j = this.get(id);
     if (!j || !j.batch_id || j.batch_id !== batchId) throw new UserError('Job not found.', 404);
     if (j.status !== 'failed' || !j.payment_id) throw new UserError('A refund cannot be requested for this document.', 409);
     if (!this.refundRequested(id)) {
       this.event(id, 'refund_requested', j.payment_id);
+      this.emailRefundRequest(j, String(contact || '').replace(/[\r\n]+/g, ' ').trim().slice(0, 100));
       notify(this.settings, `REFUND REQUESTED for ${j.original_name} (job ${id.slice(0, 8)}, ${j.currency} ${(j.amount / 100).toFixed(2)}, payment ${j.payment_id}). Open Admin → Jobs and press Refund.`);
     }
     return this.toPublic(this.get(id));
+  }
+
+  /** Emails the owner automatically. The request is already saved, so a mail problem never loses it. */
+  emailRefundRequest(j, contact) {
+    const biz = this.settings.get('business_name');
+    const to = this.supportEmail() || this.settings.get('smtp_user');
+    const text = [
+      'A customer asked for a refund after a failed print.', '',
+      `Document: ${j.original_name}`, `Amount: ${j.currency} ${(j.amount / 100).toFixed(2)}`, `Payment ID: ${j.payment_id}`, `Order: ${String(j.batch_id).slice(0, 8)}`,
+      `Customer contact: ${contact || 'not given'}`, `Reason: ${j.error || 'print failed'}`, '',
+      'To send the money back: open Admin, then Jobs, find this job and press Refund.',
+    ].join('\n');
+    sendMail(this.settings, { to, subject: `${biz}: refund requested (${j.original_name})`, text, replyTo: contact })
+      .then(r => this.event(j.id, r.ok ? 'refund_email_sent' : 'refund_email_failed', r.ok ? to : r.error))
+      .catch(() => {});
   }
 
   /** Test mode with a simulated printer: the real printer is not touched. */
