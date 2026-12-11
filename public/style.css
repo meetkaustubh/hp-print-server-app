@@ -112,7 +112,7 @@ body.legal h1{margin-top:0}.back{color:var(--brand);text-decoration:none;font-we
 .paybar.sticky{position:sticky;bottom:0;margin:16px -16px 0;padding:14px 16px calc(14px + env(safe-area-inset-bottom));background:var(--card);border-top:1px solid var(--line);box-shadow:0 -8px 24px rgba(16,33,31,.08);z-index:3}
 .paybar .error{margin:0 0 10px}
 .statusdocs{list-style:none;padding:0;margin:16px 0 0;text-align:left;display:grid;gap:6px}
-.sd{display:flex;justify-content:space-between;gap:12px;padding:8px 12px;border-radius:10px;background:var(--brand-soft);font-size:.9rem}
+.sd{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;padding:8px 12px;border-radius:10px;background:var(--brand-soft);font-size:.9rem}
 .sd .sdn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sd .sds{white-space:nowrap;font-weight:600}
 .sd.failed,.sd.refunded,.sd.refund_failed,.sd.expired{background:var(--bad-soft);color:var(--bad)}
 
@@ -529,3 +529,8 @@ dialog.testpay .link{display:block;margin:14px auto 0}
   .addmore{min-height:40px;font-size:14px}
   .vthumb .badge.colour{display:none}
 }
+
+/* ---------- failed print: choices ---------- */
+.sdact{flex-basis:100%;display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.sdact .btn{min-height:42px;padding:0 18px;font-size:14px;display:inline-flex;align-items:center;text-decoration:none;width:auto}
+.sdnote{flex-basis:100%;margin:0;font-size:13px;color:var(--muted)}

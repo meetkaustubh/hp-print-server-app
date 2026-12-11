@@ -11,7 +11,9 @@ const { notify } = require('./notify');
 
 const MIN = 60_000;
 const UNPAID_TTL = 30 * MIN;
-const PRINTER_WAIT_MS = 3 * MIN;      // how long a paid job waits for a stopped printer before refund
+const PRINTER_WAIT_MS = 3 * MIN;      // how long a paid job waits for a stopped printer before it is marked failed
+const RETRY_LIMIT = 2;                // times a customer may press "Print again" on a failed job
+const FAILED_KEEP_MS = 24 * 60 * MIN; // a failed job keeps its file this long so it can be printed again
 const MAX_PENDING_UPLOADS = 40;       // protects disk on a tiny SD card
 
 const FRIENDLY = {
@@ -20,7 +22,7 @@ const FRIENDLY = {
   queued: 'Payment received. Waiting for the printer',
   printing: 'Printing now',
   done: 'Printed',
-  failed: 'Printing failed',
+  failed: 'Printing failed. You can print it again or ask for a refund',
   refunding: 'Refunding',
   refunded: 'Printing failed. Your payment has been refunded',
   refund_failed: 'Printing failed and the automatic refund did not go through',
@@ -54,9 +56,38 @@ class JobService {
       copies: j.copies, color: !!j.color, duplex: !!j.duplex, paper: j.paper,
       amount: j.amount, currency: j.currency,
       payment_id: ['refunded', 'refund_failed', 'failed'].includes(j.status) ? j.payment_id : undefined,
+      ...(j.status === 'failed' ? { can_retry: this.canRetry(j), refund_requested: this.refundRequested(j.id), can_request_refund: !!j.payment_id } : {}),
       pickup_message: j.status === 'done' ? this.settings.get('pickup_message') : undefined,
       support_contact: ['refund_failed', 'failed'].includes(j.status) ? this.settings.get('support_contact') : undefined,
     };
+  }
+
+  retries(id) { return this.db.prepare("SELECT COUNT(*) n FROM events WHERE job_id=? AND kind='customer_retry'").get(id).n; }
+  refundRequested(id) { return !!this.db.prepare("SELECT 1 FROM events WHERE job_id=? AND kind='refund_requested'").get(id); }
+  canRetry(j) { return j.status === 'failed' && !!j.file_path && fs.existsSync(j.file_path) && this.retries(j.id) < RETRY_LIMIT && !this.refundRequested(j.id); }
+
+  /** Customer: a print failed, so try it again (a limited number of times). */
+  customerRetry(batchId, id) {
+    const j = this.get(id);
+    if (!j || !j.batch_id || j.batch_id !== batchId) throw new UserError('Job not found.', 404);
+    if (j.status !== 'failed') throw new UserError('This document is not waiting to be reprinted.', 409);
+    if (this.refundRequested(id)) throw new UserError('A refund has been requested for this document.', 409);
+    if (!this.canRetry(j)) throw new UserError('This document cannot be printed again. Please ask for a refund.', 409);
+    this.setStatus(id, 'queued', { error: null, queued_at: Date.now() }); this.event(id, 'customer_retry');
+    this.kick();
+    return this.toPublic(this.get(id));
+  }
+
+  /** Customer: asks for a refund. Nothing is refunded automatically; the owner refunds from the admin page. */
+  customerRefundRequest(batchId, id) {
+    const j = this.get(id);
+    if (!j || !j.batch_id || j.batch_id !== batchId) throw new UserError('Job not found.', 404);
+    if (j.status !== 'failed' || !j.payment_id) throw new UserError('A refund cannot be requested for this document.', 409);
+    if (!this.refundRequested(id)) {
+      this.event(id, 'refund_requested', j.payment_id);
+      notify(this.settings, `REFUND REQUESTED for ${j.original_name} (job ${id.slice(0, 8)}, ${j.currency} ${(j.amount / 100).toFixed(2)}, payment ${j.payment_id}). Open Admin → Jobs and press Refund.`);
+    }
+    return this.toPublic(this.get(id));
   }
 
   /** Test mode with a simulated printer: the real printer is not touched. */
@@ -355,8 +386,7 @@ class JobService {
   async fail(job, reason) {
     this.setStatus(job.id, 'failed', { error: String(reason).slice(0, 300) });
     this.event(job.id, 'failed', reason);
-    notify(this.settings, `Print job ${job.id.slice(0, 8)} failed: ${reason}`);
-    if (job.payment_id) await this.refund(job.id, 'print failed');
+    notify(this.settings, `Print job ${job.id.slice(0, 8)} failed: ${reason}${job.payment_id ? '. The customer can print again or ask for a refund.' : ''}`);
   }
 
   purgeFile(id, afterMs) {
@@ -386,7 +416,9 @@ class JobService {
       else if (this.db.prepare('SELECT created_at FROM jobs WHERE id=?').get(j.id).created_at < now - 2 * UNPAID_TTL) { this.dropFile(j.id); this.setStatus(j.id, 'expired'); }
     }
     if (!this.settings.get('retain_files')) {
-      for (const j of this.db.prepare("SELECT id FROM jobs WHERE file_path IS NOT NULL AND status IN ('done','failed','refunded','refund_failed','expired') AND updated_at < ?").all(now - retention)) this.dropFile(j.id);
+      for (const j of this.db.prepare("SELECT id FROM jobs WHERE file_path IS NOT NULL AND status IN ('done','refunded','refund_failed','expired') AND updated_at < ?").all(now - retention)) this.dropFile(j.id);
+      // failed jobs keep their file longer so the customer can choose to print again
+      for (const j of this.db.prepare("SELECT id FROM jobs WHERE file_path IS NOT NULL AND status='failed' AND updated_at < ?").all(now - Math.max(retention, FAILED_KEEP_MS))) this.dropFile(j.id);
     }
 
     // orphan files (crash between write and DB insert) + stale temp
@@ -409,7 +441,7 @@ class JobService {
     const rows = status
       ? this.db.prepare('SELECT * FROM jobs WHERE status=? ORDER BY created_at DESC LIMIT ?').all(status, limit)
       : this.db.prepare("SELECT * FROM jobs WHERE status != 'uploaded' ORDER BY created_at DESC LIMIT ?").all(limit);
-    return rows.map(j => ({ ...this.toPublic(j), created_at: j.created_at, source: j.source || '', test: String(j.payment_id || '').startsWith('pay_test_'), payment_id: j.payment_id, refund_id: j.refund_id, error: j.error, order_id: j.order_id, batch_id: j.batch_id, has_file: !!j.file_path }));
+    return rows.map(j => ({ ...this.toPublic(j), created_at: j.created_at, refund_requested: j.status === 'failed' && this.refundRequested(j.id), source: j.source || '', test: String(j.payment_id || '').startsWith('pay_test_'), payment_id: j.payment_id, refund_id: j.refund_id, error: j.error, order_id: j.order_id, batch_id: j.batch_id, has_file: !!j.file_path }));
   }
   stats() {
     const day = new Date(); day.setHours(0, 0, 0, 0);
@@ -421,6 +453,7 @@ class JobService {
       total_revenue: q(`SELECT COALESCE(SUM(amount),0) n FROM jobs WHERE payment_id IS NOT NULL AND payment_id NOT LIKE 'pay_test_%' AND status='done'`).n,
       queued: q("SELECT COUNT(*) n FROM jobs WHERE status IN ('queued','printing')").n,
       needs_attention: q("SELECT COUNT(*) n FROM jobs WHERE status IN ('refund_failed')").n,
+      refund_requests: q("SELECT COUNT(*) n FROM jobs WHERE status='failed' AND EXISTS (SELECT 1 FROM events e WHERE e.job_id=jobs.id AND e.kind='refund_requested')").n,
     };
   }
   async reprint(id) {
