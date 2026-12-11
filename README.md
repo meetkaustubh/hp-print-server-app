@@ -46,7 +46,7 @@ Razorpay's live Checkout needs the page served over **HTTPS**, so a plain `http:
 * **Each buyer uses their own Razorpay account** (own KYC and settlement). The keys are entered in their admin panel; you never touch their money. If you want to collect payments centrally and split with operators, look at Razorpay Route, which is a bigger project.
 * **Branding:** drop a `logo.png` (square, ~256 px) into `/var/lib/printnimbus/` to replace the default icon; business name and tagline are in Settings. `branding/print-nimbus-logo.png` is your original logo on a teal tile, ready to use.
 * **Legal:** the built-in Terms / Privacy / Refund pages are starter templates. Replace them with reviewed text (or link your own URLs in Settings). Razorpay requires these policies on your site.
-* **Not included, your call:** licence keys / device locking, remote fleet updates, Wi-Fi captive-portal onboarding for buyers who can't use Raspberry Pi Imager. Each is additive; the settings and auth layers are ready for it.
+* **Not included, your call:** licence keys / device locking, a dashboard for many units (each unit updates itself from GitHub, see docs/QUICKSTART-PI.md), Wi-Fi captive-portal onboarding for buyers who can't use Raspberry Pi Imager. Each is additive; the settings and auth layers are ready for it.
 
 ## 4. How it works
 
