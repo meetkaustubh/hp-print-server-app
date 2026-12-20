@@ -644,3 +644,7 @@ body.ed-open{overflow:hidden}
 .how li{position:relative;display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;white-space:normal;font-size:13px;line-height:1.25}
 .how li+li::before{content:'';position:absolute;top:13px;left:-50%;width:100%;height:2px;background:var(--line)}
 .how b{position:relative;z-index:1;width:28px;height:28px;margin:0;font-size:13px;background:var(--brand);color:var(--brand-ink)}
+
+/* status pill centred in the top row; theme button pinned right */
+.topctl{position:relative;inset:auto;flex-direction:row;justify-content:center}
+.topctl #theme{position:absolute;right:0;top:50%;transform:translateY(-50%)}
