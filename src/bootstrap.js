@@ -8,6 +8,7 @@ const { JobService } = require('./jobs');
 const { Auth } = require('./auth');
 const createPrinter = require('./printer');
 const { createApp } = require('./app');
+require('./ringlog').install();
 
 function build({ fetchImpl, printer } = {}) {
   for (const d of ['jobs', 'tmp']) fs.mkdirSync(path.join(config.DATA_DIR, d), { recursive: true, mode: 0o700 });

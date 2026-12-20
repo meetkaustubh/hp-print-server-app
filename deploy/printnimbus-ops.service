@@ -1,0 +1,7 @@
+[Unit]
+Description=Print Nimbus device helper (restart, update, printer fixes)
+
+[Service]
+Type=oneshot
+ExecStart=/opt/printnimbus/deploy/ops-runner.sh
+TimeoutStartSec=300

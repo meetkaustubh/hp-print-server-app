@@ -83,11 +83,27 @@ class Auth {
     if (config.SETUP_CODE_COPY_PATH) fs.rmSync(config.SETUP_CODE_COPY_PATH, { force: true });
     return { ok: true };
   }
+  get hasDev() { return !!this.settings.get('dev_password_hash'); }
+  /** Returns { token, role } where role is 'owner' (shopkeeper) or 'dev' (developer), or null. Both passwords are always checked. */
   login(identity, password) {
     if (this.needsSetup || typeof password !== 'string') return null;
-    const passOk = verifyPassword(password, this.settings.get('admin_password_hash'));   // always checked, so timing does not reveal a valid username
-    if (!sameId(identity, this.identity) || !passOk) return null;
-    return this.newSession();
+    const ownerOk = verifyPassword(password, this.settings.get('admin_password_hash'));   // always checked, so timing does not reveal a valid username
+    const devOk = verifyPassword(password, this.settings.get('dev_password_hash'));
+    if (!sameId(identity, this.identity)) return null;
+    if (devOk) return { token: this.newSession('dev'), role: 'dev' };
+    if (ownerOk) return { token: this.newSession('owner'), role: 'owner' };
+    return null;
+  }
+  /** Developer password: set on the device (cli) or changed by a signed-in developer. */
+  setDevPassword(next) {
+    if (typeof next !== 'string' || next.length < 12 || next.length > 200) return { ok: false, error: 'The developer password must be at least 12 characters' };
+    this.settings.setInternal('dev_password_hash', hashPassword(next));
+    for (const [t, s] of this.sessions) if (s.role === 'dev') this.sessions.delete(t);
+    return { ok: true };
+  }
+  changeDevPassword(current, next) {
+    if (!verifyPassword(String(current), this.settings.get('dev_password_hash'))) return { ok: false, error: 'Current developer password is wrong' };
+    return this.setDevPassword(next);
   }
   changePassword(current, next, username) {
     if (!verifyPassword(String(current), this.settings.get('admin_password_hash'))) return { ok: false, error: 'Current password is wrong' };
@@ -103,17 +119,18 @@ class Auth {
     this.sessions.clear();
     return { ok: true };
   }
-  newSession() {
+  newSession(role = 'owner') {
     const token = crypto.randomBytes(32).toString('base64url');
-    this.sessions.set(token, Date.now() + SESSION_TTL);
+    this.sessions.set(token, { exp: Date.now() + SESSION_TTL, role });
     return token;
   }
   valid(token) {
-    const exp = this.sessions.get(token);
-    if (!exp) return false;
-    if (exp < Date.now()) { this.sessions.delete(token); return false; }
+    const s = this.sessions.get(token);
+    if (!s) return false;
+    if (s.exp < Date.now()) { this.sessions.delete(token); return false; }
     return true;
   }
+  role(token) { return this.valid(token) ? this.sessions.get(token).role : null; }
   destroy(token) { this.sessions.delete(token); }
 
   /** Express middleware for /api/admin/* (except login/setup/session). */
@@ -123,9 +140,13 @@ class Auth {
       if (!token || !this.valid(token)) return res.status(401).json({ error: 'Please sign in' });
       // CSRF defence in depth on top of SameSite=Strict: state-changing calls must carry a custom header
       if (!['GET', 'HEAD'].includes(req.method) && req.headers['x-requested-with'] !== 'printnimbus') return res.status(403).json({ error: 'Bad request origin' });
-      req.adminToken = token;
+      req.adminToken = token; req.role = this.role(token);
       next();
     };
+  }
+  /** Use after middleware() on routes only the developer may call. */
+  requireDev() {
+    return (req, res, next) => req.role === 'dev' ? next() : res.status(403).json({ error: 'Developer sign-in needed' });
   }
 }
 

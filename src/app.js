@@ -1,5 +1,7 @@
 'use strict';
 const { sendMail } = require('./mailer');
+const ringlog = require('./ringlog');
+const { Ops } = require('./ops');
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const os = require('node:os');
@@ -66,7 +68,7 @@ function createApp({ settings, printer, jobs, auth }) {
 
   app.use(express.json({ limit: '20kb' }));
   app.use((req, res, next) => { // minimal access log: no query strings, no bodies
-    res.on('finish', () => { if (!req.path.startsWith('/api/admin') && req.path !== '/api/status') console.log(`${req.method} ${req.path} ${res.statusCode}`); });
+    res.on('finish', () => { if (!req.path.startsWith('/api/admin') && req.path !== '/api/status' && (req.method !== 'GET' || res.statusCode >= 400)) console.log(`${req.method} ${req.path} ${res.statusCode}`); });
     next();
   });
   app.use('/api', limiter(15, 600));
@@ -178,6 +180,7 @@ function createApp({ settings, printer, jobs, auth }) {
   });
 
   // ---- admin API ----
+  const ops = new Ops({ settings, printer, jobs, auth });
   const admin = express.Router();
   const loginLimiter = limiter(15, 10);
   const cookieOpts = req => `Path=/; HttpOnly; SameSite=Strict; Max-Age=${12 * 3600}${req.secure ? '; Secure' : ''}`;
@@ -185,7 +188,7 @@ function createApp({ settings, printer, jobs, auth }) {
   admin.get('/session', (req, res) => {
     const token = parseCookie(req.headers.cookie, 'pn_admin');
     res.json({
-      setup_required: auth.needsSetup, identity_label: auth.identityLabel, edition: config.EDITION, authed: !!(token && auth.valid(token)), version: pkg.version,
+      setup_required: auth.needsSetup, identity_label: auth.identityLabel, edition: config.EDITION, authed: !!(token && auth.valid(token)), role: token ? auth.role(token) : null, version: pkg.version,
       setup_hint: config.EDITION === 'pi'
         ? 'Find it on the device: it is printed in the install log, or in the file PRINTNIMBUS-SETUP-CODE.txt on the SD card\'s boot partition.'
         : 'Find it in the black window that opened when you started the app, or in the file data/setup-code.txt inside the app folder.',
@@ -200,17 +203,23 @@ function createApp({ settings, printer, jobs, auth }) {
   });
   admin.post('/login', loginLimiter, (req, res) => {
     if (req.headers['x-requested-with'] !== 'printnimbus') return res.status(403).json({ error: 'Bad request origin' });
-    const token = auth.login(req.body?.username, req.body?.password);
-    if (!token) return res.status(401).json({ error: `Wrong ${auth.identityLabel.toLowerCase()} or password` });
-    res.setHeader('Set-Cookie', `pn_admin=${token}; ${cookieOpts(req)}`);
-    res.json({ ok: true });
+    const r = auth.login(req.body?.username, req.body?.password);
+    if (!r) return res.status(401).json({ error: `Wrong ${auth.identityLabel.toLowerCase()} or password` });
+    res.setHeader('Set-Cookie', `pn_admin=${r.token}; ${cookieOpts(req)}`);
+    res.json({ ok: true, role: r.role });
   });
   admin.use(auth.middleware());
   admin.post('/logout', (req, res) => { auth.destroy(req.adminToken); res.setHeader('Set-Cookie', `pn_admin=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict`); res.json({ ok: true }); });
   admin.post('/password', (req, res) => {
     const r = auth.changePassword(req.body?.current, req.body?.next, req.body?.username);
     if (!r.ok) return res.status(400).json({ error: r.error });
-    res.setHeader('Set-Cookie', `pn_admin=${auth.newSession()}; ${cookieOpts(req)}`);
+    res.setHeader('Set-Cookie', `pn_admin=${auth.newSession(req.role)}; ${cookieOpts(req)}`);
+    res.json({ ok: true });
+  });
+  admin.post('/dev-password', auth.requireDev(), (req, res) => {
+    const r = auth.changeDevPassword(req.body?.current, req.body?.next);
+    if (!r.ok) return res.status(400).json({ error: r.error });
+    res.setHeader('Set-Cookie', `pn_admin=${auth.newSession('dev')}; ${cookieOpts(req)}`);
     res.json({ ok: true });
   });
   admin.get('/settings', (req, res) => res.json(settings.adminView()));
@@ -280,6 +289,20 @@ function createApp({ settings, printer, jobs, auth }) {
       public_url: settings.get('public_url') || null,
       addresses: Object.values(os.networkInterfaces()).flat().filter(a => a && a.family === 'IPv4' && !a.internal).map(a => a.address),
     });
+  });
+  // ---- device health, fixes, updates (shopkeeper) and logs (developer) ----
+  admin.get('/health', async (req, res) => res.json({ ...(await ops.health()), role: req.role, can_fix: ops.canRunActions, actions: ops.actionsFor(req.role) }));
+  admin.get('/updates', async (req, res) => res.json(await ops.updateStatus()));
+  admin.post('/actions/:name', async (req, res) => {
+    const r = await ops.runAction(String(req.params.name), req.role);
+    res.status(r.status || 200).json(r.ok ? { ok: true, output: r.output } : { error: r.error });
+  });
+  admin.get('/logs', auth.requireDev(), async (req, res) => {
+    const src = ['app', 'events', 'update', 'system', 'cups'].includes(req.query.source) ? req.query.source : 'app';
+    res.json({ source: src, text: await ops.logs(src, req.query.lines, { level: ['warn', 'error'].includes(req.query.level) ? req.query.level : '', q: String(req.query.q || '').slice(0, 80) }) });
+  });
+  admin.get('/support-bundle', auth.requireDev(), async (req, res) => {
+    res.set('Content-Disposition', `attachment; filename="printnimbus-support-${new Date().toISOString().slice(0, 10)}.txt"`).type('text/plain').send(await ops.bundle());
   });
   app.use('/api/admin', admin);
 

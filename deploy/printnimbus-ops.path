@@ -1,0 +1,9 @@
+[Unit]
+Description=Watch for Print Nimbus device requests
+
+[Path]
+PathExistsGlob=/var/lib/printnimbus/ops/req-*
+Unit=printnimbus-ops.service
+
+[Install]
+WantedBy=multi-user.target

@@ -45,10 +45,11 @@ const DEFAULTS = {
   test_print_outcome: 'real',  // real | success | fail
   test_refund_outcome: 'success', // success | fail
   admin_password_hash: '',
+  dev_password_hash: '',
   admin_username: '',     // laptop: chosen at setup. Pi: only used if the board has no serial number
 };
 
-const SECRET_KEYS = new Set(['razorpay_key_secret', 'razorpay_webhook_secret', 'smtp_pass', 'admin_password_hash']);
+const SECRET_KEYS = new Set(['razorpay_key_secret', 'razorpay_webhook_secret', 'smtp_pass', 'admin_password_hash', 'dev_password_hash']);
 const ENV_SECRET = {
   razorpay_key_id: 'ENV_RAZORPAY_KEY_ID',
   razorpay_key_secret: 'ENV_RAZORPAY_KEY_SECRET',
@@ -146,7 +147,7 @@ class Settings {
     const s = this.all();
     const out = {};
     for (const k of Object.keys(DEFAULTS)) {
-      if (k === 'admin_password_hash') continue;
+      if (k === 'admin_password_hash' || k === 'dev_password_hash') continue;
       out[k] = SECRET_KEYS.has(k) ? '' : s[k];
     }
     out.razorpay_key_secret_set = !!s.razorpay_key_secret;
