@@ -4,7 +4,6 @@
   --yt-red:#f00; --chip:#f2f2f2; --chip-hover:#e5e5e5;
   --radius:12px; --shadow:none;
 }
-@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0f0f0f; --card:#0f0f0f; --ink:#f1f1f1; --muted:#aaa; --line:#303030; --brand:#3ea6ff; --brand-ink:#0f0f0f; --brand-soft:#272727; --bad:#ff6b6b; --bad-soft:#2c1614; --ok:#4ade80; --chip:#272727; --chip-hover:#3f3f3f; --shadow:none}}
 :root[data-theme=dark]{--bg:#0f0f0f; --card:#0f0f0f; --ink:#f1f1f1; --muted:#aaa; --line:#303030; --brand:#3ea6ff; --brand-ink:#0f0f0f; --brand-soft:#272727; --bad:#ff6b6b; --bad-soft:#2c1614; --ok:#4ade80; --chip:#272727; --chip-hover:#3f3f3f; --shadow:none}
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
