@@ -555,7 +555,7 @@
     setInterval(() => { if (!busy && document.visibilityState === 'visible') loadConfig().then(layoutTotals).catch(() => {}); }, 30000);
     $('addMore').addEventListener('click', () => $('file').click());
     $('cancelAll').addEventListener('click', () => { if (busy) return; docs.slice().forEach(removeDoc); showPickError(''); });
-    $('theme').addEventListener('click', () => { const dark = document.documentElement.dataset.theme ? document.documentElement.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches; const next = dark ? 'light' : 'dark'; document.documentElement.dataset.theme = next; try { localStorage.setItem('pn_theme', next); } catch {} });
+    $('theme').addEventListener('click', () => { const dark = document.documentElement.dataset.theme === 'dark'; const next = dark ? 'light' : 'dark'; document.documentElement.dataset.theme = next; try { localStorage.setItem('pn_theme', next); } catch {} });
     const drop = $('drop');
     ['dragenter', 'dragover'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add('over'); }));
     ['dragleave', 'drop'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove('over'); }));
