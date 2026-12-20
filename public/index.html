@@ -66,17 +66,18 @@
 
   <!-- Upload + verify sheet -->
   <div id="upSheet" class="upsheet" hidden role="status" aria-live="polite">
+    <button id="upX" class="up-x" type="button" aria-label="Cancel uploading"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button>
     <div class="up-card">
-      <div class="up-doc" aria-hidden="true"><i class="up-beam"></i><span></span><span></span><span></span><span></span></div>
-      <h3 id="upTitle">Uploading your files</h3>
-      <p id="upCount" class="muted">0/1 file</p>
-      <div class="up-bar"><i id="upFill"><b id="upPct"></b></i></div>
+      <div class="up-art" aria-hidden="true"><div class="up-doc"><i class="up-head"><b></b><b></b></i><span></span><span></span><span></span><span></span></div><i class="up-beam"></i></div>
+      <h3 id="upTitle">Uploading Files</h3>
+      <p id="upCount" class="up-count">0/1 files</p>
+      <div class="up-bar" id="upBar"><i id="upFill"><b id="upPct"></b></i></div>
       <p id="upNote" class="up-note"></p>
-      <button id="upCancel" class="link up-cancel" type="button">Cancel uploading</button>
+      <button id="upCancel" class="up-cancel" type="button">Cancel Uploading</button>
     </div>
   </div>
+  </div>
 
-  <!-- Page picker -->
   <dialog id="testpay" class="testpay" aria-labelledby="tpTitle">
     <h2 id="tpTitle">Test payment</h2>
     <p class="muted">Test mode: no real money moves. Choose what the payment should do.</p>
@@ -86,19 +87,6 @@
     <button id="tpFail" class="btn" type="button">Decline the payment</button>
     <button id="tpClose" class="link" type="button">Close without paying</button>
   </dialog>
-  <dialog id="picker" class="picker" aria-labelledby="pickerTitle">
-    <div class="pk-head">
-      <div><h2 id="pickerTitle">Choose pages</h2><p id="pickerSub" class="muted"></p></div>
-      <button id="pickerClose" class="link" type="button" aria-label="Close">✕</button>
-    </div>
-    <div class="pk-tools" id="pkTools"></div>
-    <div id="pkStage" class="pk-stage" tabindex="0" role="group" aria-label="Pages. Swipe sideways to move between pages."></div>
-    <p class="pk-pos"><span id="pkPos">Swipe to see each page</span> <span class="muted">· tap a page to select or unselect it</span></p>
-    <div id="pkStrip" class="pk-strip" role="group" aria-label="All pages"></div>
-    <div class="pk-range"><label for="pkRange" class="sr-only">Page range</label><input id="pkRange" type="text" placeholder="Type pages, e.g. 1-3, 5" autocomplete="off"></div>
-    <div class="pk-foot"><button id="pickerDone" class="btn primary" type="button">Done</button></div>
-  </dialog>
-
   <script src="/app.js" defer></script>
 </body>
 </html>

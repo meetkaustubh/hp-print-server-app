@@ -173,13 +173,14 @@
     const avg = mine.reduce((n, d) => n + (d.state === 'queued' ? 0 : d.step >= 1 || d.state === 'ready' || d.state === 'error' ? 1 : d.progress), 0) / mine.length;
     const pct = Math.round(avg * 100);
     sheet.classList.toggle('verifying', !uploading);
-    $('upTitle').textContent = uploading ? 'Uploading your files' : 'Verifying your files';
-    $('upCount').textContent = `${uploading ? passed : mine.filter(d => d.state === 'ready' || d.state === 'error').length}/${mine.length} ${mine.length === 1 ? 'file' : 'files'}`;
+    $('upTitle').textContent = uploading ? 'Uploading Files' : 'Verifying Files';
+    $('upCount').textContent = `${uploading ? passed : mine.filter(d => d.state === 'ready' || d.state === 'error').length}/${mine.length} files`;
     $('upFill').style.width = `${uploading ? Math.max(pct, 4) : 100}%`; $('upPct').textContent = uploading ? `${pct}%` : '';
-    $('upNote').textContent = uploading ? 'Keep this page open until it finishes.' : (active[0]?.ui.scanText?.textContent || 'Reading pages and checking colours');
+    $('upNote').textContent = cfg.retain_files ? 'Your files are used only to print this order' : `We delete your uploaded files ${cfg.retention_minutes ? 'about ' + plural(cfg.retention_minutes, 'minute') + ' after printing' : 'after printing'}`;
     show(sheet, true);
   }
-  $('upCancel')?.addEventListener('click', () => { for (const d of docs.filter(x => upBatch.has(x.key) && (x.state === 'queued' || x.state === 'processing'))) removeDoc(d); updateUpSheet(); });
+  const cancelUploads = () => { for (const d of docs.filter(x => upBatch.has(x.key) && (x.state === 'queued' || x.state === 'processing'))) removeDoc(d); updateUpSheet(); };
+  $('upCancel')?.addEventListener('click', cancelUploads); $('upX')?.addEventListener('click', cancelUploads);
 
   function addFiles(list) {
     showPickError('');
@@ -252,6 +253,7 @@
     ui.steps = h('ul', { class: 'scansteps' }, ['Uploading', 'Reading pages', 'Checking colours & blank pages'].map((t, i) => h('li', { 'data-i': i }, h('span', { class: 'tick', 'aria-hidden': 'true' }), h('span', { text: t }))));
     ui.barFill = h('i'); ui.bar = h('div', { class: 'bar' }, ui.barFill); ui.scanText = h('p', { class: 'muted small', text: '' });
     ui.cancel = h('button', { class: 'link danger cancelbtn', type: 'button', text: 'Cancel', onclick: () => removeDoc(d) });
+    ui.pview = h('section', { class: 'pview', hidden: true });
     ui.opts = h('div', { class: 'opts', hidden: true });
     ui.err = h('div', { class: 'error', role: 'alert' });
     ui.retry = h('button', { class: 'link', type: 'button', text: 'Try again', onclick: () => { d.state = 'queued'; d.progress = 0; refreshDoc(d); pump(); } });
@@ -259,7 +261,7 @@
     d.el = h('article', { class: 'vcard', 'data-state': 'queued' },
       ui.thumb,
       h('div', { class: 'vmeta' }, ui.avatar, h('div', { class: 'vtext' }, ui.title, ui.meta), h('div', { class: 'vright' }, ui.price)),
-      ui.opts,
+      ui.pview, ui.opts,
       h('div', { class: 'processing' }, ui.steps, ui.bar, ui.scanText, ui.cancel), ui.err, h('div', { class: 'dfail' }, ui.retry, ui.rm));
     $('cartList').append(d.el); refreshDoc(d);
   }
@@ -280,7 +282,7 @@
     ui.err.textContent = d.error; show(ui.err, d.state === 'error');
     ui.price.textContent = ready ? (docCost(d) ? money(docCost(d)) : 'Free') : '';
     layoutTotals(); updateUpSheet();
-    if (ready) { if (!ui.optsBuilt) buildOpts(d); updateOpts(d); }
+    if (ready) { if (!ui.optsBuilt) buildOpts(d); updateOpts(d); buildPages(d); updatePages(d); }
     show(ui.opts, ready);
   }
   function insights(d) {
@@ -305,6 +307,7 @@
   function removeDoc(d) {
     d.cancelled = true; try { d.xhr?.abort(); } catch {}
     if (d.id) fetch(`/api/jobs/${d.id}`, { method: 'DELETE' }).catch(() => {});
+    try { d.ui.pv?.obs.disconnect(); } catch {}
     try { d.pdf?.destroy(); } catch {}
     if (d.localUrl) URL.revokeObjectURL(d.localUrl);
     docs = docs.filter(x => x !== d); d.el.remove(); layout(); saveCart();
@@ -316,7 +319,7 @@
     const seg = (field, a, b) => h('div', { class: 'seg' }, [[a, false], [b, true]].map(([t, v]) => h('label', {}, h('input', { type: 'radio', 'data-f': field, name: `o${d.key}-${field}`, value: String(v), checked: d.opts[field] === v, onchange: () => { d.opts[field] = v; refreshDoc(d); saveCart(); } }), h('span', {}, t[0], t[1] ? h('small', { text: t[1] }) : null))));
     r.copies = h('input', { type: 'number', inputmode: 'numeric', min: 1, value: d.opts.copies, 'aria-label': 'Copies', oninput: () => { d.opts.copies = clampCopies(r.copies.value); refreshDoc(d); saveCart(); } });
     const setCopies = n => { d.opts.copies = clampCopies(n); r.copies.value = d.opts.copies; refreshDoc(d); saveCart(); };
-    r.pagesBtn = h('button', { class: 'pagesbtn', type: 'button', onclick: () => openPicker(d) });
+    r.pagesBtn = h('button', { class: 'pagesbtn', type: 'button', onclick: () => { if (!d.ui.pview.hidden) d.ui.pview.scrollIntoView({ behavior: 'smooth', block: 'center' }); } });
     r.chips = h('div', { class: 'chips' });
     ui.opts.replaceChildren(...[
       h('div', { class: 'orow' }, h('span', { class: 'label', text: 'Copies' }), h('div', { class: 'stepper' }, h('button', { type: 'button', 'aria-label': 'Fewer copies', text: '−', onclick: () => setCopies(d.opts.copies - 1) }), r.copies, h('button', { type: 'button', 'aria-label': 'More copies', text: '+', onclick: () => setCopies(d.opts.copies + 1) }))),
@@ -329,7 +332,7 @@
   function updateOpts(d) {
     const r = d.ui.o; if (!r) return; const n = selSet(d).size;
     if (document.activeElement !== r.copies) r.copies.value = d.opts.copies;
-    r.pagesBtn.replaceChildren(h('span', { text: d.opts.selected ? `${plural(n, 'page')} of ${d.pages}: ${compact(d.opts.selected).slice(0, 28)}` : `All ${plural(d.pages, 'page')}` }), h('span', { class: 'chev', text: d.pdf ? 'Choose pages ›' : 'Change ›' }));
+    r.pagesBtn.replaceChildren(h('span', { text: d.opts.selected ? `${plural(n, 'page')} of ${d.pages}: ${compact(d.opts.selected).slice(0, 28)}` : `All ${plural(d.pages, 'page')}` }), h('span', { class: 'chev', text: d.pages > 1 ? 'See pages ›' : '' }));
     r.chips.replaceChildren(...insights(d));
   }
 
@@ -375,91 +378,50 @@
     renderBulk();
   }
 
-  /* ---------- page picker: big swipeable pages + a thumbnail strip to jump and see what is selected ---------- */
-  const picker = $('picker'); let pk = null, pkObs = null, pkObsT = null;
+  /* ---------- inline pages: big pages right on the screen, swipe sideways, tap to select ---------- */
   const dprCap = () => Math.min(window.devicePixelRatio || 1, 2);
-  function openPicker(d) {
-    if (d.state !== 'ready') return;
-    pk = { d, draft: new Set(selSet(d)), slides: new Map(), thumbs: new Map(), done: new Set(), doneT: new Set(), cur: 0, raf: 0 };
-    $('pickerSub').textContent = `${d.name} · ${plural(d.pages, 'page')}`;
-    const stage = $('pkStage'), strip = $('pkStrip'); stage.replaceChildren(); strip.replaceChildren();
+  function setSelection(d, s) { if (!s.size) return false; d.opts.selected = s.size === d.pages ? null : new Set(s); refreshDoc(d); saveCart(); return true; }
+  function togglePage(d, p) { const s = new Set(selSet(d)); s.has(p) ? s.delete(p) : s.add(p); setSelection(d, s); }
+  function buildPages(d) {
+    const ui = d.ui; if (ui.pvBuilt || !d.pdf || d.pages < 2) return; ui.pvBuilt = true;
+    const pv = ui.pv = { slides: new Map() }, all = allPages(d.pages);
+    const tbtn = (t, fn) => h('button', { type: 'button', class: 'tool', text: t, onclick: fn });
+    pv.count = h('span', { class: 'pv-count' });
+    pv.stage = h('div', { class: 'pv-stage', tabindex: '0', role: 'group', 'aria-label': 'Pages. Swipe sideways, tap a page to select or unselect it.' });
     for (let p = 1; p <= d.pages; p++) {
-      const pick = h('button', { type: 'button', class: 'pk-pick', 'aria-pressed': 'false', onclick: () => togglePage(p) });
-      const slide = h('div', { class: 'pk-slide', 'data-p': p, role: 'group', 'aria-label': `Page ${p} of ${d.pages}` },
-        h('div', { class: 'pk-label' }, h('b', { text: `Page ${p}` }), h('span', { class: 'muted', text: ` of ${d.pages}` }),
-          d.colourPages.has(p) ? h('span', { class: 'pk-b col', text: 'Colour' }) : null, d.blankPages.has(p) ? h('span', { class: 'pk-b blank', text: 'Looks blank' }) : null),
-        h('div', { class: 'pk-sheet', onclick: () => togglePage(p) }, document.createElement('canvas'), h('i', { class: 'pk-mark', 'aria-hidden': 'true', text: '✓' })),
+      const pick = h('button', { type: 'button', class: 'pv-pick', 'aria-pressed': 'true', onclick: () => togglePage(d, p) });
+      const sl = h('div', { class: 'pv-slide', 'data-p': p, role: 'group', 'aria-label': `Page ${p} of ${d.pages}` },
+        h('div', { class: 'pv-sheet', onclick: () => togglePage(d, p) }, document.createElement('canvas'),
+          h('span', { class: 'pv-no', text: `${p} / ${d.pages}` }), d.colourPages.has(p) ? h('span', { class: 'pv-tag col', text: 'Colour' }) : null, d.blankPages.has(p) ? h('span', { class: 'pv-tag blank', text: 'Blank?' }) : null,
+          h('i', { class: 'pv-mark', 'aria-hidden': 'true', text: '✓' })),
         pick);
-      slide._pick = pick; pk.slides.set(p, slide); stage.append(slide);
-      const t = h('button', { type: 'button', class: 'pk-t', 'data-p': p, 'aria-label': `Go to page ${p}`, onclick: () => goToPage(p) },
-        document.createElement('canvas'), h('span', { class: 'pn', text: p }), h('i', { class: 'tick', 'aria-hidden': 'true', text: '✓' }));
-      pk.thumbs.set(p, t); strip.append(t);
+      sl._pick = pick; pv.slides.set(p, sl); pv.stage.append(sl);
     }
-    $('pkTools').replaceChildren(
-      tbtn('All', () => setDraft(allPages(d.pages))), tbtn('None', () => setDraft(new Set())), tbtn('Odd', () => setDraft(new Set([...allPages(d.pages)].filter(p => p % 2 === 1)))), tbtn('Even', () => setDraft(new Set([...allPages(d.pages)].filter(p => p % 2 === 0)))),
-      d.colourPages.size ? tbtn('Colour pages', () => setDraft(new Set(d.colourPages))) : null,
-      d.blankPages.size ? tbtn('Skip blank', () => setDraft(new Set([...pk.draft].filter(p => !d.blankPages.has(p))))) : null);
-    $('pkRange').value = d.opts.selected ? compact(d.opts.selected) : '';
-    applyDraft();
-    pkObs?.disconnect(); pkObsT?.disconnect();
-    pkObs = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { pkObs.unobserve(e.target); renderSlide(Number(e.target.dataset.p)); } }), { root: stage, rootMargin: '0px 150% 0px 150%' });
-    pkObsT = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { pkObsT.unobserve(e.target); renderThumb(Number(e.target.dataset.p)); } }), { root: strip, rootMargin: '0px 300px 0px 300px' });
-    pk.slides.forEach(c => pkObs.observe(c)); pk.thumbs.forEach(c => pkObsT.observe(c));
-    picker.showModal(); stage.scrollLeft = 0; setCur(1);
+    pv.range = h('input', { type: 'text', placeholder: 'Or type pages, e.g. 1-3, 5', autocomplete: 'off', 'aria-label': 'Page range', oninput: e => {
+      const r = parseRange(e.target.value, d.pages); e.target.classList.toggle('bad', r === false);
+      if (r) setSelection(d, r); else if (r === null) setSelection(d, all);
+    } });
+    ui.pview.replaceChildren(
+      h('div', { class: 'pv-head' }, h('b', { text: 'Your pages' }), pv.count),
+      h('p', { class: 'muted pv-hint', text: 'Swipe sideways. Tap a page to select or unselect it.' }),
+      h('div', { class: 'pv-tools' }, tbtn('All', () => setSelection(d, all)), tbtn('Odd', () => setSelection(d, new Set([...all].filter(p => p % 2 === 1)))), tbtn('Even', () => setSelection(d, new Set([...all].filter(p => p % 2 === 0)))),
+        d.colourPages.size ? tbtn('Colour pages', () => setSelection(d, new Set(d.colourPages))) : null,
+        d.blankPages.size ? tbtn('Skip blank', () => setSelection(d, new Set([...selSet(d)].filter(p => !d.blankPages.has(p))))) : null),
+      pv.stage, h('div', { class: 'pv-range' }, pv.range));
+    show(ui.pview, true);
+    pv.obs = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { pv.obs.unobserve(e.target); renderPv(d, Number(e.target.dataset.p)); } }), { root: pv.stage, rootMargin: '0px 120% 0px 120%' });
+    pv.slides.forEach(sl => pv.obs.observe(sl));
   }
-  const tbtn = (t, fn) => h('button', { type: 'button', class: 'tool', text: t, onclick: fn });
-  async function renderSlide(p) {
-    if (!pk || pk.done.has(p) || !pk.d.pdf) return; pk.done.add(p);
-    const cv = pk.slides.get(p)?.querySelector('canvas'); if (!cv) return;
-    try { await renderPage(pk.d.pdf, p, Math.round(Math.min($('pkStage').clientWidth * 0.82, 460) * dprCap()), cv); } catch { /* leave blank */ }
+  async function renderPv(d, p) {
+    const pv = d.ui.pv, cv = pv?.slides.get(p)?.querySelector('canvas'); if (!cv || d.cancelled) return;
+    try { await renderPage(d.pdf, p, Math.round(Math.min(pv.stage.clientWidth * 0.62, 280) * dprCap()), cv); } catch { /* leave blank */ }
   }
-  async function renderThumb(p) {
-    if (!pk || pk.doneT.has(p) || !pk.d.pdf) return; pk.doneT.add(p);
-    const cv = pk.thumbs.get(p)?.querySelector('canvas'); if (!cv) return;
-    try { await renderPage(pk.d.pdf, p, Math.round(60 * dprCap()), cv); } catch { /* leave blank */ }
+  function updatePages(d) {
+    const pv = d.ui.pv; if (!pv) return; const sel = selSet(d);
+    pv.slides.forEach((sl, p) => { const on = sel.has(p); sl.classList.toggle('on', on); sl._pick.setAttribute('aria-pressed', String(on)); sl._pick.textContent = on ? '✓ Selected' : 'Select'; });
+    pv.count.textContent = `${sel.size} of ${d.pages} selected`;
+    if (document.activeElement !== pv.range) pv.range.value = sel.size === d.pages ? '' : compact(sel);
   }
-  function goToPage(p) {
-    const stage = $('pkStage'), sl = pk.slides.get(p); if (!sl) return;
-    stage.scrollTo({ left: sl.offsetLeft - (stage.clientWidth - sl.clientWidth) / 2, behavior: 'smooth' });
-  }
-  function setCur(p) {
-    if (!pk || pk.cur === p) return;
-    pk.thumbs.get(pk.cur)?.classList.remove('cur'); pk.cur = p;
-    const t = pk.thumbs.get(p); if (!t) return; t.classList.add('cur');
-    const strip = $('pkStrip'); strip.scrollTo({ left: t.offsetLeft - (strip.clientWidth - t.clientWidth) / 2, behavior: 'smooth' });
-    $('pkPos').textContent = `Page ${p} of ${pk.d.pages}`;
-  }
-  $('pkStage').addEventListener('scroll', () => {
-    if (!pk || pk.raf) return;
-    pk.raf = requestAnimationFrame(() => {
-      if (!pk) return; pk.raf = 0;
-      const stage = $('pkStage'), mid = stage.scrollLeft + stage.clientWidth / 2;
-      const first = pk.slides.get(1), second = pk.slides.get(2); if (!first) return;
-      const stride = second ? second.offsetLeft - first.offsetLeft : first.clientWidth;
-      setCur(Math.max(1, Math.min(pk.d.pages, Math.floor((mid - first.offsetLeft) / stride) + 1)));
-    });
-  }, { passive: true });
-  function togglePage(p) { pk.draft.has(p) ? pk.draft.delete(p) : pk.draft.add(p); applyDraft(); }
-  function setDraft(s) { pk.draft = s; applyDraft(); }
-  function applyDraft() {
-    pk.slides.forEach((sl, p) => { const on = pk.draft.has(p); sl.classList.toggle('on', on); sl._pick.setAttribute('aria-pressed', String(on)); sl._pick.textContent = on ? '✓ Selected' : `Select page ${p}`; });
-    pk.thumbs.forEach((t, p) => t.classList.toggle('on', pk.draft.has(p)));
-    const n = pk.draft.size;
-    $('pickerDone').textContent = n ? `Use ${plural(n, 'page')}` : 'Select at least one page'; $('pickerDone').disabled = !n;
-    if (document.activeElement !== $('pkRange')) $('pkRange').value = n === pk.d.pages ? '' : compact(pk.draft);
-  }
-  $('pkRange').addEventListener('input', e => {
-    const s = parseRange(e.target.value, pk.d.pages);
-    e.target.classList.toggle('bad', s === false);
-    if (s) { pk.draft = s; applyDraft(); } else if (s === null) { pk.draft = allPages(pk.d.pages); applyDraft(); }
-  });
-  $('pickerDone').addEventListener('click', () => {
-    const d = pk.d; d.opts.selected = pk.draft.size === d.pages ? null : new Set(pk.draft);
-    picker.close(); refreshDoc(d); saveCart();
-  });
-  $('pickerClose').addEventListener('click', () => picker.close());
-  picker.addEventListener('click', e => { if (e.target === picker) picker.close(); });
-  picker.addEventListener('close', () => { pkObs?.disconnect(); pkObsT?.disconnect(); if (pk?.raf) cancelAnimationFrame(pk.raf); pk = null; });
 
   /* ---------- checkout ---------- */
   async function pay() {
