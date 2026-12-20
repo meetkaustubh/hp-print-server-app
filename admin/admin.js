@@ -20,7 +20,7 @@
   /* ---------- auth ---------- */
   async function boot() {
     session = await fetch('/api/admin/session', { credentials: 'same-origin' }).then(r => r.json());
-    if (session.authed) { show($('auth'), false); show($('shell'), true); show($('devTabBtn'), session.role === 'dev'); await loadAll(); return; }
+    if (session.authed) { show($('auth'), false); show($('shell'), true); show($('devTabBtn'), session.role === 'dev'); show($('devMoreBtn'), session.role === 'dev'); await loadAll(); return; }
     show($('shell'), false); show($('auth'), true);
     const setup = session.setup_required;
     $('authTitle').textContent = setup ? 'Set up your kiosk' : 'Sign in';
@@ -49,12 +49,21 @@
   $('logout').addEventListener('click', async () => { await api('POST', '/api/admin/logout', {}).catch(() => {}); boot(); });
 
   /* ---------- tabs ---------- */
+  function closeMore() { $('moreSheet').hidden = true; $('moreBtn').setAttribute('aria-expanded', 'false'); }
+  $('moreBtn').addEventListener('click', e => { e.stopPropagation(); const open = $('moreSheet').hidden; $('moreSheet').hidden = !open; $('moreBtn').setAttribute('aria-expanded', String(open)); });
+  $('moreSheet').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.tab) tab(b.dataset.tab); else if (b.id === 'moreTheme') { $('adminTheme').click(); closeMore(); } else if (b.id === 'moreLogout') { closeMore(); $('logout').click(); }
+  });
+  document.addEventListener('click', e => { if (!$('moreSheet').hidden && !e.target.closest('#moreSheet')) closeMore(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeMore(); });
   function tab(name) {
     if (name === 'dev' && session?.role !== 'dev') name = 'dash';
     document.querySelectorAll('.tab').forEach(t => show(t, t.id === 'tab-' + name)); document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === name)));
     clearInterval(logTimer); if (name === 'system') loadHealth(); if (name === 'dev') loadDev();
     if (name === 'test') loadTest(); if (name === 'jobs') loadJobs(); if (name === 'dash') loadDash(); if (name === 'poster') loadPoster();
     $('pageTitle').textContent = { dash: 'Dashboard', jobs: 'Jobs', print: 'Print (free)', settings: 'Settings', test: 'Test lab', poster: 'QR poster', system: 'Health & fixes', dev: 'Developer' }[name] || 'Dashboard';
+    closeMore(); $('moreBtn').setAttribute('aria-selected', String(['print', 'test', 'poster', 'dev'].includes(name)));
     window.scrollTo(0, 0);
     history.replaceState(null, '', '#' + name);
   }
