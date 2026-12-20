@@ -355,7 +355,7 @@
   function openEditor(d) {
     if (d.state !== 'ready' || !d.ui.optsBuilt) return;
     if (editing && editing !== d) { d.el.append(editing.ui.pview, editing.ui.opts); }
-    editing = d; d.needsReview = false;
+    editing = d; d.fresh = !!d.needsReview; d.needsReview = false;
     $('edPages').replaceChildren(d.ui.pview); $('edOpts').replaceChildren(d.ui.opts);
     show(d.ui.opts, true); show(d.ui.pview, !!d.ui.pvBuilt);
     show($('editor'), true); document.body.classList.add('ed-open'); $('edScroll').scrollTop = 0;
@@ -372,7 +372,11 @@
     const d = editing, mode = leaveMode || 'back'; leaveMode = null; if (!d) return;
     d.el.append(d.ui.pview, d.ui.opts); editing = null; show($('editor'), false); document.body.classList.remove('ed-open');
     if (mode === 'remove') removeDoc(d);
-    if (mode === 'back') docs.forEach(x => { x.needsReview = false; });
+    if (mode === 'back') {
+      /* Back right after an upload undoes that upload (returns to where you were); Back on a file already in the cart just closes the editor */
+      if (d.fresh) docs.filter(x => x === d || x.needsReview).forEach(removeDoc);
+      docs.forEach(x => { x.needsReview = false; });
+    }
     saveCart(); layout();
     if (mode !== 'back') { const next = docs.find(x => x.needsReview && x.state === 'ready'); if (next) openEditor(next); }
   }
