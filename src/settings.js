@@ -131,7 +131,7 @@ class Settings {
       currency: s.currency, price_bw: s.price_bw, price_color: s.price_color, min_charge: s.min_charge,
       max_pages: s.max_pages, max_copies: s.max_copies, max_docs: s.max_docs, max_file_mb: s.max_file_mb, default_paper: s.default_paper,
       allow_duplex: s.allow_duplex, allow_color: s.allow_color, payment_mode: s.payment_mode, paper_tracking: s.paper_tracking,
-      color_billing: s.color_billing,
+      color_billing: s.color_billing, retain_files: s.retain_files, retention_minutes: s.retention_minutes,
       color_medium_pct: s.color_medium_pct, color_medium_extra: s.color_medium_extra, color_medhigh_pct: s.color_medhigh_pct, color_medhigh_extra: s.color_medhigh_extra, color_high_pct: s.color_high_pct, color_high_extra: s.color_high_extra, test_mode: s.test_mode,
       bulk_min_pages: s.bulk_min_pages, bulk_price_bw: s.bulk_price_bw || s.price_bw, bulk_price_color: s.bulk_price_color || s.price_color,
       razorpay_key_id: s.payment_mode === 'razorpay' ? s.razorpay_key_id : '',
