@@ -219,7 +219,8 @@
       await stepped(3, t);                                          // "Checking colours" done
       d.state = 'ready'; d.step = 4; 
       if (d.analysed && d.colourPages.size === 0) d.opts.color = false;
-      refreshDoc(d); saveCart(); layout();
+      d.needsReview = true; refreshDoc(d); saveCart(); layout();
+      if (!editing) openEditor(d);
     } catch (e) { if (d.cancelled || e.cancelled) return; d.state = 'error'; d.error = e.message; refreshDoc(d); }
   }
   async function checkPages(d) {
@@ -249,7 +250,7 @@
       ui.img, h('div', { class: 'beam', 'aria-hidden': 'true' }), h('i', { class: 'c tl' }), h('i', { class: 'c tr' }), h('i', { class: 'c bl' }), h('i', { class: 'c br' }),
       ui.colourBadge, ui.pagesBadge);
     ui.avatar = h('div', { class: 'avatar', text: extOf(d), 'aria-hidden': 'true' });
-    ui.title = h('h3', { class: 'vtitle' }); ui.meta = h('p', { class: 'muted vsub' }); ui.price = h('strong', { class: 'vprice' });
+    ui.title = h('h3', { class: 'vtitle' }); ui.meta = h('p', { class: 'muted vsub' }); ui.editBtn = h('button', { class: 'link editbtn', type: 'button', text: 'Edit options', hidden: true, onclick: () => openEditor(d) }); ui.price = h('strong', { class: 'vprice' });
     ui.steps = h('ul', { class: 'scansteps' }, ['Uploading', 'Reading pages', 'Checking colours & blank pages'].map((t, i) => h('li', { 'data-i': i }, h('span', { class: 'tick', 'aria-hidden': 'true' }), h('span', { text: t }))));
     ui.barFill = h('i'); ui.bar = h('div', { class: 'bar' }, ui.barFill); ui.scanText = h('p', { class: 'muted small', text: '' });
     ui.cancel = h('button', { class: 'link danger cancelbtn', type: 'button', text: 'Cancel', onclick: () => removeDoc(d) });
@@ -260,7 +261,7 @@
     ui.rm = h('button', { class: 'link danger', type: 'button', text: 'Remove', onclick: () => removeDoc(d) });
     d.el = h('article', { class: 'vcard', 'data-state': 'queued' },
       ui.thumb,
-      h('div', { class: 'vmeta' }, ui.avatar, h('div', { class: 'vtext' }, ui.title, ui.meta), h('div', { class: 'vright' }, ui.price)),
+      h('div', { class: 'vmeta' }, ui.avatar, h('div', { class: 'vtext' }, ui.title, ui.meta, ui.editBtn), h('div', { class: 'vright' }, ui.price)),
       ui.pview, ui.opts,
       h('div', { class: 'processing' }, ui.steps, ui.bar, ui.scanText, ui.cancel), ui.err, h('div', { class: 'dfail' }, ui.retry, ui.rm));
     $('cartList').append(d.el); refreshDoc(d);
@@ -283,7 +284,8 @@
     ui.price.textContent = ready ? (docCost(d) ? money(docCost(d)) : 'Free') : '';
     layoutTotals(); updateUpSheet();
     if (ready) { if (!ui.optsBuilt) buildOpts(d); updateOpts(d); buildPages(d); updatePages(d); }
-    show(ui.opts, ready);
+    show(ui.opts, ready); show(ui.editBtn, ready);
+    if (editing === d) updateEditor();
   }
   function insights(d) {
     const out = [], sel = selSet(d);
@@ -316,22 +318,23 @@
   /* ---------- per-document options (always visible once the scan is done) ---------- */
   function buildOpts(d) {
     const ui = d.ui, r = ui.o = {}; ui.optsBuilt = true;
-    const seg = (field, a, b) => h('div', { class: 'seg' }, [[a, false], [b, true]].map(([t, v]) => h('label', {}, h('input', { type: 'radio', 'data-f': field, name: `o${d.key}-${field}`, value: String(v), checked: d.opts[field] === v, onchange: () => { d.opts[field] = v; refreshDoc(d); saveCart(); } }), h('span', {}, t[0], t[1] ? h('small', { text: t[1] }) : null))));
+    const seg = (field, a, b) => h('div', { class: 'seg', 'data-kind': field }, [[a, false], [b, true]].map(([t, v]) => h('label', {}, h('input', { type: 'radio', 'data-f': field, name: `o${d.key}-${field}`, value: String(v), checked: d.opts[field] === v, onchange: () => { d.opts[field] = v; refreshDoc(d); saveCart(); } }), h('span', {}, t[0], t[1] ? h('small', { text: t[1] }) : null))));
     r.copies = h('input', { type: 'number', inputmode: 'numeric', min: 1, value: d.opts.copies, 'aria-label': 'Copies', oninput: () => { d.opts.copies = clampCopies(r.copies.value); refreshDoc(d); saveCart(); } });
     const setCopies = n => { d.opts.copies = clampCopies(n); r.copies.value = d.opts.copies; refreshDoc(d); saveCart(); };
     r.pagesBtn = h('button', { class: 'pagesbtn', type: 'button', onclick: () => { if (!d.ui.pview.hidden) d.ui.pview.scrollIntoView({ behavior: 'smooth', block: 'center' }); } });
     r.chips = h('div', { class: 'chips' });
     ui.opts.replaceChildren(...[
-      h('div', { class: 'orow' }, h('span', { class: 'label', text: 'Copies' }), h('div', { class: 'stepper' }, h('button', { type: 'button', 'aria-label': 'Fewer copies', text: '−', onclick: () => setCopies(d.opts.copies - 1) }), r.copies, h('button', { type: 'button', 'aria-label': 'More copies', text: '+', onclick: () => setCopies(d.opts.copies + 1) }))),
-      cfg.allow_color ? h('div', { class: 'field' }, h('span', { class: 'label', text: 'Colour' }), seg('color', ['Black & white', '₹' + (cfg.price_bw / 100) + '/page'], ['Colour', '₹' + (cfg.price_color / 100) + '/page'])) : null,
-      cfg.allow_duplex ? h('div', { class: 'field' }, h('span', { class: 'label', text: 'Sides' }), seg('duplex', ['Single-sided'], ['Double-sided'])) : null,
-      h('div', { class: 'field' }, h('span', { class: 'label', text: 'Pages' }), r.pagesBtn),
+      h('div', { class: 'orow' }, h('span', { class: 'label' }, 'Number of copies', r.copySub = h('small', { class: 'ed-sub' })), h('div', { class: 'stepper' }, h('button', { type: 'button', 'aria-label': 'Fewer copies', text: '−', onclick: () => setCopies(d.opts.copies - 1) }), r.copies, h('button', { type: 'button', 'aria-label': 'More copies', text: '+', onclick: () => setCopies(d.opts.copies + 1) }))),
+      cfg.allow_color ? h('div', { class: 'field' }, h('span', { class: 'label', text: 'Choose print colour' }), seg('color', ['Black & white', '₹' + (cfg.price_bw / 100) + '/page'], ['Colour', '₹' + (cfg.price_color / 100) + '/page'])) : null,
+      cfg.allow_duplex ? h('div', { class: 'field' }, h('span', { class: 'label', text: 'Choose sides' }), seg('duplex', ['Single-sided'], ['Double-sided'])) : null,
+      h('div', { class: 'field pagesfield' }, h('span', { class: 'label', text: 'Pages' }), r.pagesBtn),
       r.chips,
       h('button', { class: 'link danger rmbtn', type: 'button', text: 'Remove this file', onclick: () => removeDoc(d) })].filter(Boolean));
   }
   function updateOpts(d) {
     const r = d.ui.o; if (!r) return; const n = selSet(d).size;
     if (document.activeElement !== r.copies) r.copies.value = d.opts.copies;
+    r.copySub.textContent = `File ${docs.indexOf(d) + 1} (${plural(d.pages, 'page')})`;
     r.pagesBtn.replaceChildren(h('span', { text: d.opts.selected ? `${plural(n, 'page')} of ${d.pages}: ${compact(d.opts.selected).slice(0, 28)}` : `All ${plural(d.pages, 'page')}` }), h('span', { class: 'chev', text: d.pages > 1 ? 'See pages ›' : '' }));
     r.chips.replaceChildren(...insights(d));
   }
@@ -345,6 +348,41 @@
     show(bar, ready.length > 1 && specs.length > 0); if (bar.hidden) return;
     bar.replaceChildren(...specs.map(([label, test, apply]) => h('button', { type: 'button', class: 'chipbtn', 'aria-pressed': String(ready.every(test)), text: label, onclick: () => { ready.forEach(d => { apply(d); refreshDoc(d); }); saveCart(); } })));
   }
+
+
+  /* ---------- editor screen: shown after each upload (big pages + our options), "Add to cart" goes back to the cart ---------- */
+  let editing = null, leaveMode = null;
+  function openEditor(d) {
+    if (d.state !== 'ready' || !d.ui.optsBuilt) return;
+    if (editing && editing !== d) { d.el.append(editing.ui.pview, editing.ui.opts); }
+    editing = d; d.needsReview = false;
+    $('edPages').replaceChildren(d.ui.pview); $('edOpts').replaceChildren(d.ui.opts);
+    show(d.ui.opts, true); show(d.ui.pview, !!d.ui.pvBuilt);
+    show($('editor'), true); document.body.classList.add('ed-open'); $('edScroll').scrollTop = 0;
+    try { history.pushState({ ed: d.key }, ''); } catch {}
+    updateEditor();
+  }
+  function updateEditor() {
+    const d = editing; if (!d) return;
+    const n = selSet(d).size * d.opts.copies, c = docCost(d);
+    $('edLbl').textContent = `Total ${plural(n, 'page')}`; $('edTotal').textContent = c ? money(c) : 'Free';
+  }
+  function leaveEditor(mode) { leaveMode = mode; if (history.state && history.state.ed) history.back(); else finishLeave(); }
+  function finishLeave() {
+    const d = editing, mode = leaveMode || 'back'; leaveMode = null; if (!d) return;
+    d.el.append(d.ui.pview, d.ui.opts); editing = null; show($('editor'), false); document.body.classList.remove('ed-open');
+    if (mode === 'remove') removeDoc(d);
+    if (mode === 'back') docs.forEach(x => { x.needsReview = false; });
+    saveCart(); layout();
+    if (mode !== 'back') { const next = docs.find(x => x.needsReview && x.state === 'ready'); if (next) openEditor(next); }
+  }
+  window.addEventListener('popstate', () => { if (editing) finishLeave(); });
+  $('edBack').addEventListener('click', () => leaveEditor('back'));
+  $('edDone').addEventListener('click', () => leaveEditor('done'));
+  $('edX').addEventListener('click', () => leaveEditor('remove'));
+  $('edAdd').addEventListener('click', () => { $('file').click(); leaveEditor('done'); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && editing) leaveEditor('back'); });
+  $('cartList').addEventListener('click', e => { const t = e.target.closest('.vthumb'); if (!t) return; const d = docs.find(x => x.el.contains(t)); if (d && d.state === 'ready') openEditor(d); });
 
   /* ---------- totals / layout ---------- */
   function layout() {
@@ -383,7 +421,7 @@
   function setSelection(d, s) { if (!s.size) return false; d.opts.selected = s.size === d.pages ? null : new Set(s); refreshDoc(d); saveCart(); return true; }
   function togglePage(d, p) { const s = new Set(selSet(d)); s.has(p) ? s.delete(p) : s.add(p); setSelection(d, s); }
   function buildPages(d) {
-    const ui = d.ui; if (ui.pvBuilt || !d.pdf || d.pages < 2) return; ui.pvBuilt = true;
+    const ui = d.ui; if (ui.pvBuilt || !d.pdf || d.pages < 1) return; ui.pvBuilt = true; ui.pview.dataset.single = d.pages === 1 ? '1' : '0';
     const pv = ui.pv = { slides: new Map() }, all = allPages(d.pages);
     const tbtn = (t, fn) => h('button', { type: 'button', class: 'tool', text: t, onclick: fn });
     pv.count = h('span', { class: 'pv-count' });
@@ -414,7 +452,7 @@
   }
   async function renderPv(d, p) {
     const pv = d.ui.pv, cv = pv?.slides.get(p)?.querySelector('canvas'); if (!cv || d.cancelled) return;
-    try { await renderPage(d.pdf, p, Math.round(Math.min(pv.stage.clientWidth * 0.62, 280) * dprCap()), cv); } catch { /* leave blank */ }
+    try { await renderPage(d.pdf, p, Math.round(Math.max(cv.parentElement.clientWidth || 240, 200) * dprCap()), cv); } catch { /* leave blank */ }
   }
   function updatePages(d) {
     const pv = d.ui.pv; if (!pv) return; const sel = selSet(d);
