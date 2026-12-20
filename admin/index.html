@@ -33,10 +33,12 @@
       <nav id="tabs" role="tablist" aria-label="Admin sections">
         <button role="tab" data-tab="dash" aria-selected="true"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 13h6V4H4v9zm0 7h6v-4H4v4zm10 0h6v-9h-6v9zm0-16v4h6V4h-6z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Dashboard</span></button>
         <button role="tab" data-tab="jobs"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Jobs</span></button>
+        <button role="tab" data-tab="system"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 21s-7-4.4-7-10V5l7-2 7 2v6c0 5.600-7 10-7 10zM9 12l2 2 4-4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Health</span></button>
         <button role="tab" data-tab="print"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M7 9V3h10v6M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2M7 14h10v7H7z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Print (free)</span></button>
         <button role="tab" data-tab="settings"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm7.4-3a7.4 7.4 0 0 0-.1-1.2l2-1.5-2-3.4-2.3.9a7.6 7.6 0 0 0-2-1.2L14.600 3h-4l-.4 2.6a7.600 7.600 0 0 0-2 1.200l-2.300-.9-2 3.400 2 1.500a7.400 7.400 0 0 0 0 2.400l-2 1.500 2 3.400 2.300-.9c.600.500 1.300.900 2 1.200l.400 2.600h4l.4-2.600c.700-.300 1.400-.700 2-1.200l2.300.900 2-3.400-2-1.500c.1-.400.1-.800.1-1.200z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Settings</span></button>
         <button role="tab" data-tab="test"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M9 3h6M10 3v6L4.500 19a1.500 1.500 0 0 0 1.300 2.300h12.400a1.500 1.500 0 0 0 1.300-2.300L14 9V3M7.500 15h9" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Test lab</span></button>
         <button role="tab" data-tab="poster"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 4h6v6H4V4zm10 0h6v6h-6V4zM4 14h6v6H4v-6zm10 0h2v2h-2v-2zm4 0h2v2h-2v-2zm-4 4h2v2h-2v-2zm4 0h2v2h-2v-2z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg><span>QR poster</span></button>
+        <button role="tab" data-tab="dev" id="devTabBtn" hidden><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M8 9l-4 3 4 3M16 9l4 3-4 3M14 5l-4 14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Developer</span></button>
       </nav>
       <div class="sidefoot">
         <button id="adminTheme" class="sidebtn" type="button"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Dark / light</span></button>
@@ -219,6 +221,71 @@
           <div id="qr" class="qr"></div>
           <p id="posterUrl" class="muted"></p>
           <button class="btn noprint" id="printPoster" type="button">Print this poster</button>
+        </div>
+      </section>
+
+      <section id="tab-system" class="tab" hidden>
+        <div class="card" id="healthCard">
+          <div class="healthhead"><div id="healthBig" class="healthbig">Checking…</div><button class="btn" id="healthRefresh" type="button">Check again</button></div>
+          <ul id="healthList" class="healthlist"></ul>
+        </div>
+        <div class="card">
+          <h2>Quick fixes</h2>
+          <p class="muted small" id="fixNote">Try these in order if something is not working. They are safe: nothing is lost.</p>
+          <div id="fixBtns" class="fixgrid"></div>
+          <p id="fixMsg" class="small" hidden role="status"></p>
+        </div>
+        <div class="card">
+          <h2>Software updates</h2>
+          <dl class="kv" id="updList"></dl>
+          <p class="muted small">New versions install by themselves within 15 minutes. If a new version does not start, the old one is put back automatically.</p>
+          <button class="btn" id="updNow" type="button">Check for updates now</button>
+          <p id="updMsg" class="small" hidden role="status"></p>
+        </div>
+      </section>
+
+      <section id="tab-dev" class="tab" hidden>
+        <div class="card">
+          <h2>Logs</h2>
+          <div class="logtools">
+            <select id="logSrc" aria-label="Which log"><option value="app">App</option><option value="events">Job events</option><option value="update">Updates</option><option value="system">System (Pi)</option><option value="cups">Printing service (Pi)</option></select>
+            <select id="logLines" aria-label="How many lines"><option value="100">100 lines</option><option value="300" selected>300 lines</option><option value="800">800 lines</option></select>
+            <select id="logLevel" aria-label="Level"><option value="">All</option><option value="warn">Warnings and errors</option><option value="error">Errors only</option></select>
+            <input id="logQ" type="search" placeholder="Search" aria-label="Search the log">
+          </div>
+          <div class="row logbtns">
+            <button class="btn" id="logRefresh" type="button">Refresh</button>
+            <label class="check inline"><input type="checkbox" id="logLive"> Live (5 s)</label>
+            <button class="btn" id="logCopy" type="button">Copy</button>
+            <a class="btn" href="/api/admin/support-bundle" download>Support bundle</a>
+          </div>
+          <pre id="logOut" class="logout" tabindex="0">Loading…</pre>
+          <p class="muted small">Secrets, passwords and keys are hidden in every log. Paste the support bundle into a chat with Claude to get a fix.</p>
+        </div>
+        <div class="cards2">
+          <div class="card">
+            <h2>Versions</h2>
+            <dl class="kv" id="devUpd"></dl>
+            <div class="row">
+              <button class="btn" id="devForce" type="button">Reinstall latest</button>
+              <button class="btn" id="devRollback" type="button">Go back one version</button>
+            </div>
+            <p id="devMsg" class="small" hidden role="status"></p>
+            <ol class="small muted tmsteps">
+              <li>Ask Claude to make the fix and open a pull request on GitHub.</li>
+              <li>Merge it into <code>main</code>.</li>
+              <li>The unit installs it within 15 minutes, or press Reinstall latest now.</li>
+              <li>If the new version does not start, the old one is restored on its own.</li>
+            </ol>
+          </div>
+          <form id="devPwForm" class="card stack">
+            <h2>Change developer password</h2>
+            <p class="muted small">Only you have this. The shopkeeper's password does not give access to this page.</p>
+            <label>Current developer password <input id="dpCur" type="password" autocomplete="current-password"></label>
+            <label>New developer password (12+ characters) <input id="dpNew" type="password" autocomplete="new-password"></label>
+            <div id="dpMsg" class="small" hidden></div>
+            <button class="btn" type="submit">Change developer password</button>
+          </form>
         </div>
       </section>
     </main>

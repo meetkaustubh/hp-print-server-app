@@ -20,7 +20,7 @@
   /* ---------- auth ---------- */
   async function boot() {
     session = await fetch('/api/admin/session', { credentials: 'same-origin' }).then(r => r.json());
-    if (session.authed) { show($('auth'), false); show($('shell'), true); await loadAll(); return; }
+    if (session.authed) { show($('auth'), false); show($('shell'), true); show($('devTabBtn'), session.role === 'dev'); await loadAll(); return; }
     show($('shell'), false); show($('auth'), true);
     const setup = session.setup_required;
     $('authTitle').textContent = setup ? 'Set up your kiosk' : 'Sign in';
@@ -50,10 +50,11 @@
 
   /* ---------- tabs ---------- */
   function tab(name) {
-    document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === name)));
-    document.querySelectorAll('.tab').forEach(t => show(t, t.id === 'tab-' + name));
+    if (name === 'dev' && session?.role !== 'dev') name = 'dash';
+    document.querySelectorAll('.tab').forEach(t => show(t, t.id === 'tab-' + name)); document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === name)));
+    clearInterval(logTimer); if (name === 'system') loadHealth(); if (name === 'dev') loadDev();
     if (name === 'test') loadTest(); if (name === 'jobs') loadJobs(); if (name === 'dash') loadDash(); if (name === 'poster') loadPoster();
-    $('pageTitle').textContent = { dash: 'Dashboard', jobs: 'Jobs', print: 'Print (free)', settings: 'Settings', test: 'Test lab', poster: 'QR poster' }[name] || 'Dashboard';
+    $('pageTitle').textContent = { dash: 'Dashboard', jobs: 'Jobs', print: 'Print (free)', settings: 'Settings', test: 'Test lab', poster: 'QR poster', system: 'Health & fixes', dev: 'Developer' }[name] || 'Dashboard';
     window.scrollTo(0, 0);
     history.replaceState(null, '', '#' + name);
   }
@@ -226,6 +227,77 @@
     show(m, true);
   });
 
+  /* ---------- health, fixes, updates (shopkeeper) ---------- */
+  let healthInfo = null;
+  const when = ms => ms ? new Date(ms).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) : 'never';
+  const say = (id, text, cls = '') => { const m = $(id); m.textContent = text; m.className = 'small ' + cls; show(m, !!text); };
+  async function runFix(id, label, msgId, confirmText) {
+    if (confirmText && !confirm(confirmText)) return;
+    say(msgId, `${label}…`);
+    try {
+      const r = await api('POST', `/api/admin/actions/${id}`, {});
+      say(msgId, (r.output || 'Done.').split('\n').slice(-3).join(' '), 'ok');
+    } catch (e) {
+      // a restart drops the connection while the app comes back; that is expected
+      if (['restart-app', 'reboot', 'update-now', 'force-update', 'rollback'].includes(id) && /fetch|network|Failed/i.test(e.message)) say(msgId, 'Restarting. This page will reconnect shortly.', 'ok');
+      else say(msgId, e.message, 'error');
+    }
+    setTimeout(() => (session?.role === 'dev' && !$('tab-dev').hidden ? loadDev() : loadHealth()).catch(() => {}), id === 'reboot' ? 60000 : 6000);
+  }
+  async function loadHealth() {
+    const [h, u] = await Promise.all([api('GET', '/api/admin/health'), api('GET', '/api/admin/updates')]);
+    healthInfo = h;
+    const big = $('healthBig'); big.className = 'healthbig ' + h.overall;
+    big.textContent = h.overall === 'ok' ? '✔ Everything looks fine' : h.overall === 'warn' ? '⚠ A few things to look at' : '✖ Something needs fixing';
+    const ul = $('healthList'); ul.replaceChildren();
+    for (const it of h.items) {
+      const li = el('li', {}, el('i', { className: 'dot ' + it.level }), el('div', { className: 'txt' }, el('b', { textContent: it.title }), el('span', { textContent: it.detail || '' })));
+      const fix = it.fix && h.can_fix ? h.actions.find(a => a.id === it.fix) : null;
+      if (fix) li.append(el('button', { className: 'btn', type: 'button', textContent: fix.label, onclick: () => runFix(fix.id, fix.label, 'fixMsg') }));
+      ul.append(li);
+    }
+    const fb = $('fixBtns'); fb.replaceChildren();
+    const mine = h.actions.filter(a => !a.dev);
+    if (!h.can_fix) $('fixNote').textContent = 'Quick fixes work on the Raspberry Pi unit. On this computer, close and reopen the app instead.';
+    else mine.forEach(a => fb.append(el('button', { className: 'btn', type: 'button', textContent: a.label, onclick: () => runFix(a.id, a.label, 'fixMsg', a.id === 'reboot' ? 'Restart the whole device? Printing stops for about a minute.' : a.id === 'clear-queue' ? 'Cancel all print jobs waiting in the printer? Customers who already paid for them can ask for a refund.' : '') })));
+    renderUpdates($('updList'), u);
+    show($('updNow'), h.can_fix);
+  }
+  function renderUpdates(kv, u) {
+    kv.replaceChildren();
+    [['App version', u.version], ['Installed', u.deployed || 'not recorded'], ['Latest on GitHub', u.latest || 'unknown'], ['Last checked', when(u.checked_at)],
+      ['Status', u.rolled_back ? 'Last update failed; previous version restored' : u.pending ? 'Update waiting' : u.message || 'Up to date']]
+      .forEach(([k, v]) => kv.append(el('dt', { textContent: k }), el('dd', { textContent: v })));
+  }
+  $('healthRefresh').addEventListener('click', () => loadHealth().catch(e => toast(e.message)));
+  $('updNow').addEventListener('click', () => runFix('update-now', 'Checking for updates', 'updMsg'));
+
+  /* ---------- developer ---------- */
+  let logTimer = null;
+  async function loadLogs() {
+    const qs = new URLSearchParams({ source: $('logSrc').value, lines: $('logLines').value, level: $('logLevel').value, q: $('logQ').value });
+    const out = $('logOut'), atEnd = out.scrollTop + out.clientHeight >= out.scrollHeight - 30;
+    try { const r = await api('GET', '/api/admin/logs?' + qs); out.textContent = r.text; if (atEnd || out.dataset.fresh !== '1') out.scrollTop = out.scrollHeight; out.dataset.fresh = '1'; }
+    catch (e) { out.textContent = e.message; }
+  }
+  async function loadDev() {
+    $('logOut').dataset.fresh = ''; loadLogs();
+    const u = await api('GET', '/api/admin/updates'); renderUpdates($('devUpd'), u);
+    clearInterval(logTimer); if ($('logLive').checked) logTimer = setInterval(() => { if (!$('tab-dev').hidden) loadLogs(); }, 5000);
+  }
+  ['logSrc', 'logLines', 'logLevel'].forEach(id => $(id).addEventListener('change', () => { $('logOut').dataset.fresh = ''; loadLogs(); }));
+  $('logQ').addEventListener('input', () => { clearTimeout(loadLogs.t); loadLogs.t = setTimeout(loadLogs, 350); });
+  $('logRefresh').addEventListener('click', loadLogs);
+  $('logLive').addEventListener('change', () => { clearInterval(logTimer); if ($('logLive').checked) logTimer = setInterval(() => { if (!$('tab-dev').hidden) loadLogs(); }, 5000); });
+  $('logCopy').addEventListener('click', async () => { try { await navigator.clipboard.writeText($('logOut').textContent); toast('Copied'); } catch { toast('Could not copy; select the text and copy it'); } });
+  $('devForce').addEventListener('click', () => runFix('force-update', 'Reinstalling the latest version', 'devMsg', 'Download and install the latest version from GitHub now?'));
+  $('devRollback').addEventListener('click', () => runFix('rollback', 'Going back', 'devMsg', 'Go back to the previous version? The updater will not reinstall the version you leave until a newer one is pushed.'));
+  $('devPwForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    try { await api('POST', '/api/admin/dev-password', { current: $('dpCur').value, next: $('dpNew').value }); say('dpMsg', 'Saved.', 'ok'); $('dpCur').value = $('dpNew').value = ''; }
+    catch (err) { say('dpMsg', err.message, 'error'); }
+  });
+
   /* ---------- free admin print ---------- */
   $('adminPrintForm').addEventListener('submit', async e => {
     e.preventDefault(); const m = $('apMsg'), btn = $('apBtn'), f = $('apFile').files[0]; if (!f) return;
@@ -266,6 +338,6 @@
   }
   $('printPoster').addEventListener('click', () => window.print());
 
-  setInterval(() => { if (session?.authed && !$('tab-dash').hidden) loadDash().catch(() => {}); if (session?.authed && !$('tab-jobs').hidden) loadJobs().catch(() => {}); }, 15000);
+  setInterval(() => { if (session?.authed && !$('tab-dash').hidden) loadDash().catch(() => {}); if (session?.authed && !$('tab-jobs').hidden) loadJobs().catch(() => {}); if (session?.authed && !$('tab-system').hidden) loadHealth().catch(() => {}); }, 15000);
   boot();
 })();

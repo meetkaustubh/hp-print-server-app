@@ -53,14 +53,21 @@ fi
 
 echo "==> Installing service and auto-updater"
 cp "$APP/deploy/printnimbus.service" /etc/systemd/system/printnimbus.service
-cp "$APP/deploy/printnimbus-update.service" "$APP/deploy/printnimbus-update.timer" /etc/systemd/system/
+cp "$APP/deploy/printnimbus-update.service" "$APP/deploy/printnimbus-update.timer" "$APP/deploy/printnimbus-ops.service" "$APP/deploy/printnimbus-ops.path" /etc/systemd/system/
+install -d -o printnimbus -g printnimbus -m 770 "$DATA/ops"      # requests from the admin pages (restart, update, printer fixes) are handled by printnimbus-ops
+touch /var/log/printnimbus-update.log; chmod 644 /var/log/printnimbus-update.log
 printf 'REPO=%s\nBRANCH=%s\nAUTO_UPDATE=1\n' "$REPO" "$BRANCH" > /etc/printnimbus-update.conf
 ln -sf "$APP/deploy/update.sh" /usr/local/bin/pn-update
 systemctl daemon-reload
 CODE=$(sudo -u printnimbus env DATA_DIR="$DATA" node --disable-warning=ExperimentalWarning "$APP/src/cli.js" init | sed -n 's/^Setup code: //p')
 systemctl enable --now cups avahi-daemon
 systemctl enable --now printnimbus
-systemctl enable --now printnimbus-update.timer
+systemctl enable --now printnimbus-update.timer printnimbus-ops.path
+# developer sign-in (logs, rollback): created once, shown once, stored only as a hash
+DEVPW=""
+if ! sudo -u printnimbus env DATA_DIR="$DATA" node --disable-warning=ExperimentalWarning "$APP/src/cli.js" has-dev >/dev/null 2>&1; then
+  DEVPW=$(sudo -u printnimbus env DATA_DIR="$DATA" node --disable-warning=ExperimentalWarning "$APP/src/cli.js" dev-password | sed -n 's/^Developer password (shown once, write it down): //p')
+fi
 
 if [ "$REMOTE" -eq 1 ]; then "$APP/deploy/remote-access.sh" || echo "Remote access setup did not finish. Run: sudo $APP/deploy/remote-access.sh"; fi
 
@@ -72,6 +79,7 @@ echo "   Open:        http://${IP}/   (or http://$(hostname).local/)"
 echo "   Admin:       http://${IP}/admin"
 [ -n "$CODE" ] && echo "   Setup code:  $CODE   (also in PRINTNIMBUS-SETUP-CODE.txt on the boot partition)"
 [ -f /var/lib/printnimbus/module-number.txt ] && echo "   Module no.:  $(cat /var/lib/printnimbus/module-number.txt)   (your admin sign-in name; print it on the unit label)"
+[ -n "$DEVPW" ] && echo "   Developer password (shown once, write it down): $DEVPW   (sign in at /admin with the module number above)"
 echo " Updates:     automatic from GitHub every 15 min ($REPO). Now: sudo pn-update"
 echo " Next: add your printer ->  sudo $APP/deploy/add-printer.sh"
 echo "================================================================"

@@ -6,6 +6,7 @@ Wants=network-online.target cups.service
 [Service]
 User=printnimbus
 Group=printnimbus
+SupplementaryGroups=systemd-journal
 WorkingDirectory=/opt/printnimbus
 Environment=NODE_ENV=production
 Environment=PRINTNIMBUS_EDITION=pi

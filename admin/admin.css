@@ -85,3 +85,24 @@ a.btn{display:inline-flex;align-items:center;text-decoration:none}
 #tmOptions{margin-top:12px}
 .narrow a.btn{width:auto;padding:0 18px;display:inline-flex;align-items:center;text-decoration:none}
 .lvl{display:grid;grid-template-columns:110px 1fr 1fr;gap:10px;align-items:end;margin-bottom:10px}.lvl>span{font-weight:700;padding-bottom:12px}.lvl label{margin:0}
+
+/* health, fixes, logs */
+.healthhead{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:6px}
+.healthbig{font-size:1.25rem;font-weight:800}
+.healthbig.ok{color:var(--ok)}.healthbig.warn{color:#9a5b00}.healthbig.bad{color:var(--bad)}
+.healthlist{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:2px}
+.healthlist li{display:flex;gap:12px;align-items:flex-start;padding:12px 4px;border-top:1px solid var(--line)}
+.healthlist .dot{flex:none;width:12px;height:12px;border-radius:50%;margin-top:6px;background:var(--ok)}
+.healthlist .dot.warn{background:#e0a000}.healthlist .dot.bad{background:var(--bad)}
+.healthlist .txt{flex:1;min-width:0}.healthlist b{display:block}.healthlist span{color:var(--muted);font-size:.88rem;word-break:break-word}
+.healthlist .btn{flex:none;width:auto;min-height:36px;padding:0 14px;font-size:.85rem}
+.fixgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-bottom:8px}
+.fixgrid .btn{width:100%}
+.logtools{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:10px}
+.logtools select,.logtools input{padding:10px 12px;border:1.5px solid var(--line);border-radius:10px;font:inherit;background:var(--card);color:var(--ink);width:100%}
+.logbtns .btn{width:auto;padding:0 16px}
+label.check.inline{display:inline-flex;margin:0}
+.logout{margin:12px 0 0;max-height:60vh;overflow:auto;background:#111;color:#d7e3d4;border-radius:12px;padding:12px;font:12px/1.5 ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;word-break:break-word}
+@media(max-width:860px){.side nav{overflow-x:auto;justify-content:flex-start;gap:2px}.side nav button{min-width:68px;flex:none}}
+@media(max-width:560px){.healthlist li{flex-wrap:wrap}.healthlist .btn{width:100%;margin-left:24px}}
+#devUpd,#updList{margin-bottom:14px}
