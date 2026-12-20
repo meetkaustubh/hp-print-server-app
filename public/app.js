@@ -161,6 +161,26 @@
     show($('breakdown'), ready.length > 0 && !(cfg.payment_mode === 'free' && !cfg.test_mode));
   }
 
+  /* ---------- upload + verify sheet ---------- */
+  const upBatch = new Set();
+  function updateUpSheet() {
+    const sheet = $('upSheet'); if (!sheet) return;
+    const mine = docs.filter(d => upBatch.has(d.key));
+    const active = mine.filter(d => d.state === 'queued' || d.state === 'processing');
+    if (!active.length) { upBatch.clear(); show(sheet, false); return; }
+    const uploading = active.some(d => d.state === 'queued' || d.step === 0);
+    const passed = mine.filter(d => d.state === 'ready' || d.state === 'error' || (d.state === 'processing' && d.step >= 1)).length;
+    const avg = mine.reduce((n, d) => n + (d.state === 'queued' ? 0 : d.step >= 1 || d.state === 'ready' || d.state === 'error' ? 1 : d.progress), 0) / mine.length;
+    const pct = Math.round(avg * 100);
+    sheet.classList.toggle('verifying', !uploading);
+    $('upTitle').textContent = uploading ? 'Uploading your files' : 'Verifying your files';
+    $('upCount').textContent = `${uploading ? passed : mine.filter(d => d.state === 'ready' || d.state === 'error').length}/${mine.length} ${mine.length === 1 ? 'file' : 'files'}`;
+    $('upFill').style.width = `${uploading ? Math.max(pct, 4) : 100}%`; $('upPct').textContent = uploading ? `${pct}%` : '';
+    $('upNote').textContent = uploading ? 'Keep this page open until it finishes.' : (active[0]?.ui.scanText?.textContent || 'Reading pages and checking colours');
+    show(sheet, true);
+  }
+  $('upCancel')?.addEventListener('click', () => { for (const d of docs.filter(x => upBatch.has(x.key) && (x.state === 'queued' || x.state === 'processing'))) removeDoc(d); updateUpSheet(); });
+
   function addFiles(list) {
     showPickError('');
     const files = [...list]; if (!files.length) return;
@@ -171,9 +191,9 @@
       if (!cfg.accepts.includes(ext)) { showPickError(`${f.name}: .${ext} files are not supported. Try ${cfg.accepts.join(', ')}.`); continue; }
       if (f.size > cfg.max_file_mb * 1048576) { showPickError(`${f.name} is larger than ${cfg.max_file_mb} MB.`); continue; }
       if (f.size === 0) { showPickError(`${f.name} is empty.`); continue; }
-      const d = newDoc(f); docs.push(d); room--; mountDoc(d);
+      const d = newDoc(f); docs.push(d); room--; upBatch.add(d.key); mountDoc(d);
     }
-    layout(); pump();
+    layout(); pump(); updateUpSheet();
   }
   async function pump() {
     if (working) return; working = true;
@@ -259,7 +279,7 @@
     show(ui.pagesBadge, ready); show(ui.colourBadge, ready && d.opts.color);
     ui.err.textContent = d.error; show(ui.err, d.state === 'error');
     ui.price.textContent = ready ? (docCost(d) ? money(docCost(d)) : 'Free') : '';
-    layoutTotals();
+    layoutTotals(); updateUpSheet();
     if (ready) { if (!ui.optsBuilt) buildOpts(d); updateOpts(d); }
     show(ui.opts, ready);
   }
@@ -355,39 +375,75 @@
     renderBulk();
   }
 
-  /* ---------- page picker ---------- */
-  const picker = $('picker'); let pk = null, pkObserver = null;
+  /* ---------- page picker: big swipeable pages + a thumbnail strip to jump and see what is selected ---------- */
+  const picker = $('picker'); let pk = null, pkObs = null, pkObsT = null;
+  const dprCap = () => Math.min(window.devicePixelRatio || 1, 2);
   function openPicker(d) {
     if (d.state !== 'ready') return;
-    pk = { d, draft: new Set(selSet(d)), cells: new Map(), rendered: new Set() };
+    pk = { d, draft: new Set(selSet(d)), slides: new Map(), thumbs: new Map(), done: new Set(), doneT: new Set(), cur: 0, raf: 0 };
     $('pickerSub').textContent = `${d.name} · ${plural(d.pages, 'page')}`;
-    const grid = $('pkGrid'); grid.replaceChildren();
+    const stage = $('pkStage'), strip = $('pkStrip'); stage.replaceChildren(); strip.replaceChildren();
     for (let p = 1; p <= d.pages; p++) {
-      const cv = document.createElement('canvas'); cv.width = 100; cv.height = 140;
-      const b = h('button', { type: 'button', class: 'pg', 'aria-pressed': 'false', 'aria-label': `Page ${p}`, 'data-p': p, onclick: () => togglePage(p) }, cv, h('span', { class: 'pn', text: p }), d.colourPages.has(p) ? h('i', { class: 'dot', title: 'Has colour' }) : null, d.blankPages.has(p) ? h('em', { class: 'blk', text: 'blank' }) : null, h('i', { class: 'check', 'aria-hidden': 'true', text: '✓' }));
-      pk.cells.set(p, b); grid.append(b);
+      const pick = h('button', { type: 'button', class: 'pk-pick', 'aria-pressed': 'false', onclick: () => togglePage(p) });
+      const slide = h('div', { class: 'pk-slide', 'data-p': p, role: 'group', 'aria-label': `Page ${p} of ${d.pages}` },
+        h('div', { class: 'pk-label' }, h('b', { text: `Page ${p}` }), h('span', { class: 'muted', text: ` of ${d.pages}` }),
+          d.colourPages.has(p) ? h('span', { class: 'pk-b col', text: 'Colour' }) : null, d.blankPages.has(p) ? h('span', { class: 'pk-b blank', text: 'Looks blank' }) : null),
+        h('div', { class: 'pk-sheet', onclick: () => togglePage(p) }, document.createElement('canvas'), h('i', { class: 'pk-mark', 'aria-hidden': 'true', text: '✓' })),
+        pick);
+      slide._pick = pick; pk.slides.set(p, slide); stage.append(slide);
+      const t = h('button', { type: 'button', class: 'pk-t', 'data-p': p, 'aria-label': `Go to page ${p}`, onclick: () => goToPage(p) },
+        document.createElement('canvas'), h('span', { class: 'pn', text: p }), h('i', { class: 'tick', 'aria-hidden': 'true', text: '✓' }));
+      pk.thumbs.set(p, t); strip.append(t);
     }
-    const tools = $('pkTools'); tools.replaceChildren(
+    $('pkTools').replaceChildren(
       tbtn('All', () => setDraft(allPages(d.pages))), tbtn('None', () => setDraft(new Set())), tbtn('Odd', () => setDraft(new Set([...allPages(d.pages)].filter(p => p % 2 === 1)))), tbtn('Even', () => setDraft(new Set([...allPages(d.pages)].filter(p => p % 2 === 0)))),
       d.colourPages.size ? tbtn('Colour pages', () => setDraft(new Set(d.colourPages))) : null,
       d.blankPages.size ? tbtn('Skip blank', () => setDraft(new Set([...pk.draft].filter(p => !d.blankPages.has(p))))) : null);
     $('pkRange').value = d.opts.selected ? compact(d.opts.selected) : '';
     applyDraft();
-    pkObserver?.disconnect();
-    pkObserver = new IntersectionObserver(entries => entries.forEach(e => { if (e.isIntersecting) { const p = Number(e.target.dataset.p); pkObserver.unobserve(e.target); lazyThumb(p); } }), { root: picker, rootMargin: '300px' });
-    pk.cells.forEach(c => pkObserver.observe(c));
-    picker.showModal();
+    pkObs?.disconnect(); pkObsT?.disconnect();
+    pkObs = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { pkObs.unobserve(e.target); renderSlide(Number(e.target.dataset.p)); } }), { root: stage, rootMargin: '0px 150% 0px 150%' });
+    pkObsT = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { pkObsT.unobserve(e.target); renderThumb(Number(e.target.dataset.p)); } }), { root: strip, rootMargin: '0px 300px 0px 300px' });
+    pk.slides.forEach(c => pkObs.observe(c)); pk.thumbs.forEach(c => pkObsT.observe(c));
+    picker.showModal(); stage.scrollLeft = 0; setCur(1);
   }
   const tbtn = (t, fn) => h('button', { type: 'button', class: 'tool', text: t, onclick: fn });
-  async function lazyThumb(p) {
-    if (!pk || pk.rendered.has(p) || !pk.d.pdf) return; pk.rendered.add(p);
-    const cv = pk.cells.get(p)?.querySelector('canvas'); if (!cv) return;
-    try { await renderPage(pk.d.pdf, p, 120 * Math.min(window.devicePixelRatio || 1, 2), cv); } catch { /* leave blank */ }
+  async function renderSlide(p) {
+    if (!pk || pk.done.has(p) || !pk.d.pdf) return; pk.done.add(p);
+    const cv = pk.slides.get(p)?.querySelector('canvas'); if (!cv) return;
+    try { await renderPage(pk.d.pdf, p, Math.round(Math.min($('pkStage').clientWidth * 0.82, 460) * dprCap()), cv); } catch { /* leave blank */ }
   }
-  function togglePage(p) { pk.draft.has(p) ? pk.draft.delete(p) : pk.draft.add(p); pk.fromGrid = true; applyDraft(); }
+  async function renderThumb(p) {
+    if (!pk || pk.doneT.has(p) || !pk.d.pdf) return; pk.doneT.add(p);
+    const cv = pk.thumbs.get(p)?.querySelector('canvas'); if (!cv) return;
+    try { await renderPage(pk.d.pdf, p, Math.round(60 * dprCap()), cv); } catch { /* leave blank */ }
+  }
+  function goToPage(p) {
+    const stage = $('pkStage'), sl = pk.slides.get(p); if (!sl) return;
+    stage.scrollTo({ left: sl.offsetLeft - (stage.clientWidth - sl.clientWidth) / 2, behavior: 'smooth' });
+  }
+  function setCur(p) {
+    if (!pk || pk.cur === p) return;
+    pk.thumbs.get(pk.cur)?.classList.remove('cur'); pk.cur = p;
+    const t = pk.thumbs.get(p); if (!t) return; t.classList.add('cur');
+    const strip = $('pkStrip'); strip.scrollTo({ left: t.offsetLeft - (strip.clientWidth - t.clientWidth) / 2, behavior: 'smooth' });
+    $('pkPos').textContent = `Page ${p} of ${pk.d.pages}`;
+  }
+  $('pkStage').addEventListener('scroll', () => {
+    if (!pk || pk.raf) return;
+    pk.raf = requestAnimationFrame(() => {
+      if (!pk) return; pk.raf = 0;
+      const stage = $('pkStage'), mid = stage.scrollLeft + stage.clientWidth / 2;
+      const first = pk.slides.get(1), second = pk.slides.get(2); if (!first) return;
+      const stride = second ? second.offsetLeft - first.offsetLeft : first.clientWidth;
+      setCur(Math.max(1, Math.min(pk.d.pages, Math.floor((mid - first.offsetLeft) / stride) + 1)));
+    });
+  }, { passive: true });
+  function togglePage(p) { pk.draft.has(p) ? pk.draft.delete(p) : pk.draft.add(p); applyDraft(); }
   function setDraft(s) { pk.draft = s; applyDraft(); }
   function applyDraft() {
-    pk.cells.forEach((b, p) => { const on = pk.draft.has(p); b.setAttribute('aria-pressed', String(on)); b.classList.toggle('on', on); });
+    pk.slides.forEach((sl, p) => { const on = pk.draft.has(p); sl.classList.toggle('on', on); sl._pick.setAttribute('aria-pressed', String(on)); sl._pick.textContent = on ? '✓ Selected' : `Select page ${p}`; });
+    pk.thumbs.forEach((t, p) => t.classList.toggle('on', pk.draft.has(p)));
     const n = pk.draft.size;
     $('pickerDone').textContent = n ? `Use ${plural(n, 'page')}` : 'Select at least one page'; $('pickerDone').disabled = !n;
     if (document.activeElement !== $('pkRange')) $('pkRange').value = n === pk.d.pages ? '' : compact(pk.draft);
@@ -403,7 +459,7 @@
   });
   $('pickerClose').addEventListener('click', () => picker.close());
   picker.addEventListener('click', e => { if (e.target === picker) picker.close(); });
-  picker.addEventListener('close', () => { pkObserver?.disconnect(); pk = null; });
+  picker.addEventListener('close', () => { pkObs?.disconnect(); pkObsT?.disconnect(); if (pk?.raf) cancelAnimationFrame(pk.raf); pk = null; });
 
   /* ---------- checkout ---------- */
   async function pay() {
