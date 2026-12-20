@@ -122,3 +122,12 @@ label.check.inline{display:inline-flex;margin:0}
  .moresheet button:active{background:var(--chip,var(--line))}
  .moresheet button.danger{color:var(--bad,#c00)}
 }
+
+/* Phone: never let wide content widen the page (that made the bottom bar drift) */
+@media(max-width:860px){
+ html,body{overflow-x:hidden;max-width:100%}
+ .dash{grid-template-columns:minmax(0,1fr)}
+ .adminmain{min-width:0;max-width:100%;overflow-x:clip}
+ .adminmain .card{min-width:0;max-width:100%}
+ .side{left:0;right:0;width:100%;max-width:100vw;transform:translateZ(0)}
+}
