@@ -339,7 +339,7 @@
     const bh = $('bulkHint'), bulkOn = cfg.bulk_min_pages > 0;
     if (bh) {
       const pgs = orderPages(), need = cfg.bulk_min_pages - pgs;
-      bh.textContent = !bulkOn || !ready.length || cfg.payment_mode === 'free' && !cfg.test_mode ? '' : need <= 0 ? `Bulk rate applied: ${money(cfg.bulk_price_bw)} B&W / ${money(cfg.bulk_price_color)} colour per page` : `Print ${plural(need, 'more page')} to get the bulk rate (${money(cfg.bulk_price_bw)} B&W / ${money(cfg.bulk_price_color)} colour per page)`;
+      bh.textContent = !bulkOn || !ready.length || cfg.payment_mode === 'free' && !cfg.test_mode ? '' : need <= 0 ? `Bulk rate applied: ${money(cfg.bulk_price_bw)} B&W / ${money(cfg.bulk_price_color)} colour per page` : '';
       bh.classList.toggle('on', bulkOn && need <= 0); show(bh, !!bh.textContent);
     }
     $('sumDetail').textContent = ready.length ? `${plural(ready.length, 'document')} · ${plural(sheets, 'page')} to print` : '';
