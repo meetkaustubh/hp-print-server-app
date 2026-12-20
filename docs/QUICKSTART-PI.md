@@ -75,3 +75,14 @@ It is stored only as a hash. The shopkeeper's password never opens the Developer
 2. Claude makes the change and opens a pull request on GitHub. Review and merge it into `main` from the GitHub app.
 3. The unit installs it within 15 minutes, or press **Reinstall latest** on the Developer page to install it immediately.
 4. If the new version does not start, the unit goes back to the old one by itself and the Health page says so. A version that failed is skipped until you push a newer one.
+
+## 7. Put it on your own web address (Cloudflare Tunnel)
+
+Customers reach the kiosk through your domain; nothing is opened on the shop's router and HTTPS is automatic.
+
+1. Add your domain to a free Cloudflare account (Cloudflare walks you through pointing the domain's nameservers at it).
+2. In Cloudflare: **Zero Trust → Networks → Tunnels → Create a tunnel** (type *Cloudflared*). Copy the **token** it shows.
+3. On the Pi: `sudo bash /opt/printnimbus/deploy/setup-tunnel.sh` and paste the token when asked. It is typed hidden and stored only in the `cloudflared` service.
+4. Back in Cloudflare, on the tunnel's **Public hostname** tab add a hostname such as `print.yourdomain.in` with service **HTTP** and URL **localhost:80**.
+5. In the kiosk's admin **Settings**, set the public web address to `https://print.yourdomain.in`, then print the QR poster.
+6. In the Razorpay dashboard set the webhook URL to `https://print.yourdomain.in/api/razorpay/webhook` with the same secret as in Settings.
