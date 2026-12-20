@@ -1,10 +1,10 @@
 :root{
   --bg:#fff; --card:#fff; --ink:#0f0f0f; --muted:#606060; --line:#e5e5e5;
-  --brand:#065fd4; --brand-ink:#fff; --brand-soft:#f2f2f2; --bad:#cc0000; --bad-soft:#fdecea; --ok:#2ba640;
+  --brand:#0F4C81; --brand-ink:#fff; --brand-soft:#e6eef6; --bad:#cc0000; --bad-soft:#fdecea; --ok:#2ba640;
   --yt-red:#f00; --chip:#f2f2f2; --chip-hover:#e5e5e5;
   --radius:12px; --shadow:none;
 }
-:root[data-theme=dark]{--bg:#0f0f0f; --card:#0f0f0f; --ink:#f1f1f1; --muted:#aaa; --line:#303030; --brand:#3ea6ff; --brand-ink:#0f0f0f; --brand-soft:#272727; --bad:#ff6b6b; --bad-soft:#2c1614; --ok:#4ade80; --chip:#272727; --chip-hover:#3f3f3f; --shadow:none}
+:root[data-theme=dark]{--bg:#0f0f0f; --card:#0f0f0f; --ink:#f1f1f1; --muted:#aaa; --line:#303030; --brand:#5a9bd6; --brand-ink:#0b1824; --brand-soft:#16222f; --bad:#ff6b6b; --bad-soft:#2c1614; --ok:#4ade80; --chip:#272727; --chip-hover:#3f3f3f; --shadow:none}
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:14px/20px Roboto,Arial,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased;min-height:100dvh;display:flex;flex-direction:column;padding-bottom:env(safe-area-inset-bottom)}
@@ -648,3 +648,8 @@ body.ed-open{overflow:hidden}
 /* status pill centred in the top row; theme button pinned right */
 .topctl{position:relative;inset:auto;flex-direction:row;justify-content:center}
 .topctl #theme{position:absolute;right:0;top:50%;transform:translateY(-50%)}
+
+
+/* ---------- brand colour: Pantone 19-4062 TCX (#0F4C81) on every primary control ---------- */
+.btn.primary,.btn.primary:hover,.pickbtn,.chipbtn[aria-pressed=true],.seg input:checked+span,.opts .seg input:checked+span,.adminbar nav button[aria-selected=true]{background:var(--brand);color:var(--brand-ink);border-color:var(--brand)}
+.up-beam{background:var(--brand)}

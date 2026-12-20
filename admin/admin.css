@@ -136,3 +136,5 @@ label.check.inline{display:inline-flex;margin:0}
 .tablewrap{display:block;width:100%;max-width:100%;min-width:0;overflow-x:auto;-webkit-overflow-scrolling:touch}
 .nopad{min-width:0;max-width:100%}
 @media(max-width:860px){.dash,.adminmain,.nopad,.tablewrap{contain:paint}.tablewrap{contain:none}.nopad{contain:paint}}
+
+.fchip.on{background:var(--brand);color:var(--brand-ink);border-color:var(--brand)}

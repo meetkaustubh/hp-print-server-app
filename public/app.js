@@ -497,7 +497,7 @@
     if (typeof window.Razorpay !== 'function') { $('optsError').textContent = 'The payment window could not load. Check your internet connection and try again.'; show($('optsError'), true); busy = false; layoutTotals(); return; }
     const rzp = new window.Razorpay({
       key: order.key_id, order_id: order.id, amount: order.amount, currency: order.currency, name: cfg.business_name,
-      description: `${plural(batch.jobs.length, 'document')}`, theme: { color: '#0f766e' },
+      description: `${plural(batch.jobs.length, 'document')}`, theme: { color: '#0F4C81' },
       modal: { ondismiss: () => { busy = false; layoutTotals(); } },
       handler: resp => confirm(batch.id, resp),
     });
