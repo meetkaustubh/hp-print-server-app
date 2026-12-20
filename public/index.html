@@ -64,6 +64,19 @@
     </section>
   </main>
 
+  <!-- Editor: opens after each upload -->
+  <div id="editor" class="editor" hidden>
+    <div class="ed-top">
+      <button id="edBack" class="ed-round" type="button" aria-label="Back to cart"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <button id="edAdd" class="ed-add" type="button"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>Add files</button>
+    </div>
+    <div id="edScroll" class="ed-scroll">
+      <div class="ed-preview"><button id="edX" class="ed-x" type="button" aria-label="Remove this file"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/></svg></button><div id="edPages"></div></div>
+      <div id="edOpts"></div>
+    </div>
+    <div class="ed-bar"><div><span id="edLbl" class="muted"></span><strong id="edTotal"></strong></div><button id="edDone" class="btn primary" type="button">Add to cart</button></div>
+  </div>
+
   <!-- Upload + verify sheet -->
   <div id="upSheet" class="upsheet" hidden role="status" aria-live="polite">
     <button id="upX" class="up-x" type="button" aria-label="Cancel uploading"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button>
