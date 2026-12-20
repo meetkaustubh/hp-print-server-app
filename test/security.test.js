@@ -195,19 +195,46 @@ x,y=pts["${where}"]; r,g,b=im.getpixel((int(x),int(y))); print("red" if r>200 an
   }
 });
 
-test('Pi edition signs in with a module number, not a chosen username', () => {
+test('Pi edition: module number always signs in; a chosen username works too', () => {
   const config = require('../src/config');
   const { Auth } = require('../src/auth');
   const store = {};
-  const fake = { get: k => store[k] ?? (k === 'admin_password_hash' ? '' : ''), setInternal: (k, v) => { store[k] = v; } };
+  const fake = { get: k => store[k] ?? '', setInternal: (k, v) => { store[k] = v; } };
   const prev = config.EDITION; config.EDITION = 'pi';
+  const PW = 'a long enough password';
   try {
     const a = new Auth(fake);
     assert.equal(a.identityLabel, 'Module number');
     assert.match(a.identity, /^PN-[A-Z2-9]{6}$/);
     assert.equal(a.identity, new Auth(fake).identity, 'stable across restarts');
-    assert.equal(a.setup(a.ensureSetupCode(), 'a long enough password', 'ignored-name').ok, true);
-    assert.equal(a.login('ignored-name', 'a long enough password'), null);
-    assert.ok(a.login(a.identity.toLowerCase(), 'a long enough password'));
+    assert.equal(a.setup(a.ensureSetupCode(), PW, 'shop.owner').ok, true);
+    assert.ok(a.login('shop.owner', PW), 'chosen username works');
+    assert.ok(a.login('SHOP.Owner', PW), 'case-insensitive');
+    assert.ok(a.login(a.identity.toLowerCase(), PW), 'module number still works');
+    assert.equal(a.login('someone-else', PW), null);
+    assert.equal(a.login('shop.owner', 'wrong wrong wrong'), null);
+    // change / clear the username from Settings
+    assert.equal(a.changePassword(PW, '', 'new_name').ok, true);
+    assert.equal(a.login('shop.owner', PW), null);
+    assert.ok(a.login('new_name', PW));
+    assert.equal(a.changePassword(PW, '', 'x').ok, false, 'too short');
+    assert.equal(a.changePassword(PW, '', a.identity).ok, false, 'cannot reuse the module number');
+    assert.equal(a.changePassword(PW, '', '').ok, true, 'cleared');
+    assert.equal(a.login('new_name', PW), null);
+    assert.ok(a.login(a.identity, PW));
+  } finally { config.EDITION = prev; }
+});
+
+test('Pi edition: username is optional at setup', () => {
+  const config = require('../src/config');
+  const { Auth } = require('../src/auth');
+  const store = {};
+  const fake = { get: k => store[k] ?? '', setInternal: (k, v) => { store[k] = v; } };
+  const prev = config.EDITION; config.EDITION = 'pi';
+  try {
+    const a = new Auth(fake);
+    assert.equal(a.setup(a.ensureSetupCode(), 'a long enough password', '').ok, true);
+    assert.ok(a.login(a.identity, 'a long enough password'));
+    assert.equal(a.loginUsername, '');
   } finally { config.EDITION = prev; }
 });

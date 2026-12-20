@@ -25,12 +25,12 @@
     const setup = session.setup_required;
     $('authTitle').textContent = setup ? 'Set up your kiosk' : 'Sign in';
     const pi = session.edition === 'pi', lbl = session.identity_label || 'Username';
-    $('authHelp').textContent = setup ? (pi ? 'Choose an admin password. You will need the setup code from the device.' : 'Choose a username and password. You will need the setup code from the app window.') : 'Admin access for this kiosk.';
-    $('userRow').firstChild.textContent = lbl + ' ';
-    $('username').placeholder = pi ? 'PN-XXXXXX' : 'admin';
+    $('authHelp').textContent = setup ? (pi ? 'Choose an admin password, and optionally a username. You will need the setup code from the device.' : 'Choose a username and password. You will need the setup code from the app window.') : 'Admin access for this kiosk.';
+    $('userRow').firstChild.textContent = (pi ? (setup ? 'Username (optional)' : 'Username or module number') : lbl) + ' ';
+    $('username').placeholder = pi ? (setup ? 'optional, e.g. shopname' : 'username or PN-XXXXXX') : 'admin';
     $('username').autocomplete = setup ? 'off' : 'username';
-    show($('userRow'), !(setup && pi));
-    $('userHint').textContent = pi && !setup ? 'Printed on the label of your unit.' : '';
+    show($('userRow'), true);
+    $('userHint').textContent = pi ? (setup ? 'Your module number will always work for sign-in too.' : 'Your module number is printed on the label of your unit.') : '';
     show($('codeRow'), setup); show($('pw2Row'), setup); $('setupHint').textContent = session.setup_hint || '';
     $('password').autocomplete = setup ? 'new-password' : 'current-password';
     $('authBtn').textContent = setup ? 'Create admin account' : 'Sign in';
@@ -184,7 +184,7 @@
   async function loadSettings() {
     settings = await api('GET', '/api/admin/settings');
     $('abName').textContent = settings.business_name;
-    api('GET', '/api/admin/system').then(s => { $('unameNew').value = s.identity; show($('unameRow'), s.identity_label === 'Username'); }).catch(() => {});
+    api('GET', '/api/admin/system').then(s => { const pi = s.identity_label !== 'Username'; $('unameNew').value = pi ? (s.login_username || '') : s.identity; $('unameNew').placeholder = pi ? 'optional, e.g. shopname' : ''; $('unameHint').textContent = pi ? 'Optional. Your module number ' + s.identity + ' always works too. Leave empty to use only the module number.' : 'Leave as is to keep it. You sign in with this.'; show($('unameRow'), true); }).catch(() => {});
     document.title = settings.business_name + ' · Admin';
     for (const inp of form.elements) {
       if (!inp.name) continue;

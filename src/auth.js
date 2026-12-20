@@ -39,8 +39,9 @@ class Auth {
     this.sessions = new Map();
     this.codeFile = path.join(config.DATA_DIR, 'setup-code.txt');
   }
-  /** What the admin types in the first box: module number (Pi) or username (laptop). */
+  /** What the admin types in the first box. On a Pi the module number always works; a chosen username works too. */
   get identityLabel() { return isPi() ? 'Module number' : 'Username'; }
+  get loginUsername() { return isPi() ? (this.settings.get('login_username') || '') : ''; }
   get identity() {
     if (isPi()) {
       const s = serialModuleNumber();
@@ -73,7 +74,14 @@ class Auth {
     const a = Buffer.from(String(code || '').trim().toUpperCase()), b = Buffer.from(expected);
     if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return { ok: false, error: 'Wrong setup code' };
     if (typeof password !== 'string' || password.length < 10 || password.length > 200) return { ok: false, error: 'Password must be at least 10 characters' };
-    if (!isPi()) {
+    if (isPi()) {
+      const u = String(username || '').trim();
+      if (u) {
+        if (!USERNAME_RE.test(u)) return { ok: false, error: 'Username must be 3-32 letters, numbers, dot, dash or underscore' };
+        if (sameId(u, this.identity)) return { ok: false, error: 'Choose a different username' };
+        this.settings.setInternal('login_username', u);
+      }
+    } else {
       const u = String(username || 'admin').trim();
       if (!USERNAME_RE.test(u)) return { ok: false, error: 'Username must be 3-32 letters, numbers, dot, dash or underscore' };
       this.settings.setInternal('admin_username', u);
@@ -89,7 +97,8 @@ class Auth {
     if (this.needsSetup || typeof password !== 'string') return null;
     const ownerOk = verifyPassword(password, this.settings.get('admin_password_hash'));   // always checked, so timing does not reveal a valid username
     const devOk = verifyPassword(password, this.settings.get('dev_password_hash'));
-    if (!sameId(identity, this.identity)) return null;
+    const idOk = sameId(identity, this.identity) || (this.loginUsername && sameId(identity, this.loginUsername));
+    if (!idOk) return null;
     if (devOk) return { token: this.newSession('dev'), role: 'dev' };
     if (ownerOk) return { token: this.newSession('owner'), role: 'owner' };
     return null;
@@ -107,13 +116,22 @@ class Auth {
   }
   changePassword(current, next, username) {
     if (!verifyPassword(String(current), this.settings.get('admin_password_hash'))) return { ok: false, error: 'Current password is wrong' };
-    if (username && !isPi() && !sameId(username, this.identity)) {
+    if (isPi()) {
+      const u = String(username ?? '').trim();
+      if (u !== this.loginUsername) {
+        if (u && !USERNAME_RE.test(u)) return { ok: false, error: 'Username must be 3-32 letters, numbers, dot, dash or underscore' };
+        if (u && sameId(u, this.identity)) return { ok: false, error: 'Choose a different username' };
+        this.settings.setInternal('login_username', u);
+        if (!next) { this.sessions.clear(); return { ok: true }; }
+      }
+      if (!next) return { ok: false, error: 'Nothing to change' };
+    } else if (username && !sameId(username, this.identity)) {
       const u = String(username).trim();
       if (!USERNAME_RE.test(u)) return { ok: false, error: 'Username must be 3-32 letters, numbers, dot, dash or underscore' };
       this.settings.setInternal('admin_username', u);
       if (!next) { this.sessions.clear(); return { ok: true }; }
     }
-    if (!next && (isPi() || !username || sameId(username, this.identity))) return { ok: false, error: 'Nothing to change' };
+    if (!next && (!username || sameId(username, this.identity))) return { ok: false, error: 'Nothing to change' };
     if (typeof next !== 'string' || next.length < 10 || next.length > 200) return { ok: false, error: 'New password must be at least 10 characters' };
     this.settings.setInternal('admin_password_hash', hashPassword(next));
     this.sessions.clear();
