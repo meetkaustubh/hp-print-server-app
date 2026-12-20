@@ -47,7 +47,7 @@ fi
 if ! cmp -s "$SRC/package-lock.json" "$PREV/package-lock.json" || [ ! -d "$APP/node_modules" ]; then
   ( cd "$APP" && npm ci --omit=dev --no-audit --no-fund >>"$LOG" 2>&1 ) || log "npm install failed"
 fi
-chmod +x "$APP"/deploy/*.sh; [ -z "${PN_TEST:-}" ] && chown -R root:root "$APP"
+chmod -R u=rwX,go=rX "$APP"; chmod +x "$APP"/deploy/*.sh; [ -z "${PN_TEST:-}" ] && chown -R root:root "$APP"
 echo "$NEW" > "$APP/.deployed-commit"
 if [ -z "${PN_TEST:-}" ]; then
   cp "$APP/deploy/printnimbus.service" /etc/systemd/system/printnimbus.service

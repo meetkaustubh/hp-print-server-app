@@ -37,7 +37,8 @@ echo "==> Creating service user and folders"
 id printnimbus >/dev/null 2>&1 || useradd --system --home "$DATA" --shell /usr/sbin/nologin printnimbus
 install -d -o printnimbus -g printnimbus -m 700 "$DATA"
 install -d -m 755 "$APP"
-rsync -a --delete --exclude node_modules --exclude data --exclude .git "$SRC"/ "$APP"/
+rsync -a --delete --no-perms --no-owner --no-group --chmod=D755,F644 --exclude node_modules --exclude data --exclude .git "$SRC"/ "$APP"/
+chmod 755 "$APP"
 chmod +x "$APP"/deploy/*.sh
 ( cd "$APP" && npm ci --omit=dev --no-audit --no-fund )
 chown -R root:root "$APP"
