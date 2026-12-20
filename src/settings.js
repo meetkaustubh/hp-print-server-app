@@ -46,6 +46,7 @@ const DEFAULTS = {
   test_refund_outcome: 'success', // success | fail
   admin_password_hash: '',
   dev_password_hash: '',
+  login_username: '',     // Pi: optional name chosen by the shopkeeper; the module number always works too
   admin_username: '',     // laptop: chosen at setup. Pi: only used if the board has no serial number
 };
 

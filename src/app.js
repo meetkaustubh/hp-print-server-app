@@ -204,7 +204,7 @@ function createApp({ settings, printer, jobs, auth }) {
   admin.post('/login', loginLimiter, (req, res) => {
     if (req.headers['x-requested-with'] !== 'printnimbus') return res.status(403).json({ error: 'Bad request origin' });
     const r = auth.login(req.body?.username, req.body?.password);
-    if (!r) return res.status(401).json({ error: `Wrong ${auth.identityLabel.toLowerCase()} or password` });
+    if (!r) return res.status(401).json({ error: (config.EDITION === 'pi' ? 'Wrong username / module number or password' : 'Wrong username or password') });
     res.setHeader('Set-Cookie', `pn_admin=${r.token}; ${cookieOpts(req)}`);
     res.json({ ok: true, role: r.role });
   });
@@ -282,7 +282,7 @@ function createApp({ settings, printer, jobs, auth }) {
     try { const st = await fsp.statfs(config.DATA_DIR); disk = { free_mb: Math.round(st.bavail * st.bsize / 1048576), total_mb: Math.round(st.blocks * st.bsize / 1048576) }; } catch {}
     try { temp = Number(fs.readFileSync('/sys/class/thermal/thermal_zone0/temp', 'utf8')) / 1000; } catch {}
     res.json({
-      version: pkg.version, node: process.version, uptime_s: Math.round(os.uptime()), hostname: os.hostname(), identity_label: auth.identityLabel, identity: auth.identity,
+      version: pkg.version, node: process.version, uptime_s: Math.round(os.uptime()), hostname: os.hostname(), identity_label: auth.identityLabel, identity: auth.identity, login_username: auth.loginUsername,
       mem_free_mb: Math.round(os.freemem() / 1048576), mem_total_mb: Math.round(os.totalmem() / 1048576), disk, cpu_temp_c: temp,
       print_backend: printer.name, payment_mode: settings.get('payment_mode'),
       razorpay_mode: jobs.razorpay().configured ? (jobs.razorpay().isLive ? 'live' : 'test') : 'not configured',
