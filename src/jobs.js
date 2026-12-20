@@ -33,7 +33,7 @@ const FRIENDLY = {
 class JobService {
   constructor({ db, settings, printer, fetchImpl }) {
     this.db = db; this.settings = settings; this.printer = printer; this.fetchImpl = fetchImpl;
-    this.working = false; this.timers = [];
+    this.working = false; this.timers = []; this.pollMs = 2500;
   }
 
   /* ---------- helpers ---------- */
@@ -375,6 +375,7 @@ class JobService {
     const claim = this.db.prepare("UPDATE jobs SET status='printing', updated_at=? WHERE id=? AND status='queued'").run(Date.now(), job.id);
     if (!claim.changes) return;
     this.event(job.id, 'printing');
+    let cupsJob = null;
     try {
       if (this.simulatesPrint()) {
         await new Promise(r => setTimeout(r, 2500));   // long enough to watch the "Printing" screen
@@ -383,22 +384,28 @@ class JobService {
         this.purgeFile(job.id, this.settings.get('retention_minutes') * MIN);
         return;
       }
-      const cupsJob = await this.printer.submit({
+      cupsJob = await this.printer.submit({
         printer: printerName, file: job.file_path, copies: job.copies, color: !!job.color, duplex: !!job.duplex,
         paper: job.paper, pages: job.page_range || '', title: `PrintNimbus ${job.id.slice(0, 8)}`,
       });
       this.setStatus(job.id, 'printing', { cups_job: cupsJob });
-      const limit = Date.now() + Math.min(20 * MIN, 2 * MIN + 20_000 * (job.pages_selected || 1) * (job.copies || 1));
-      while (await this.printer.isActive(cupsJob)) {
+      const limit = Date.now() + Math.min(20 * MIN, 4 * MIN + 30_000 * (job.pages_selected || 1) * (job.copies || 1));
+      let pollErrors = 0;
+      for (;;) {
+        // One failed status check (CUPS busy, slow Pi) must not mark a job failed while the printer is printing it
+        let active;
+        try { active = await this.printer.isActive(cupsJob); pollErrors = 0; }
+        catch (e) { if (++pollErrors >= 5) throw e; active = true; }
+        if (!active) break;
         if (Date.now() > limit) { await this.printer.cancel(cupsJob); throw new Error('Timed out waiting for the printer (paper jam, out of paper or offline?)'); }
-        await new Promise(r => setTimeout(r, 2500));
+        await new Promise(r => setTimeout(r, this.pollMs));
       }
       this.setStatus(job.id, 'done');
       this.event(job.id, 'done', cupsJob);
       if (this.settings.get('paper_tracking')) this.settings.setInternal('paper_in_tray', Math.max(0, this.settings.get('paper_in_tray') - this.sheetsFor(job.pages_selected, job.copies, job.duplex)));
       this.purgeFile(job.id, this.settings.get('retention_minutes') * MIN);
     } catch (e) {
-      await this.fail(this.get(job.id), e.message);
+      await this.fail(this.get(job.id), e.message + (cupsJob ? ' (CUPS did accept this job, so it may still have printed. Check the tray before printing again.)' : ''));
     }
   }
 

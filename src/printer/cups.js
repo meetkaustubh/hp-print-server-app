@@ -45,7 +45,7 @@ module.exports = function createCupsPrinter() {
       '-o', `sides=${duplex ? 'two-sided-long-edge' : 'one-sided'}`, '-o', 'print-scaling=auto'];
     if (pages) args.push('-o', `page-ranges=${pages}`);
     args.push('--', file);
-    const out = await run('lp', args);
+    const out = await run('lp', args, { timeout: 60_000 });   // a Pi can take a while to spool a big photo; a kill here would report a failure for a job CUPS already accepted
     const m = out.match(/request id is (\S+)/);
     if (!m) throw new Error('CUPS did not return a job id');
     return m[1];
