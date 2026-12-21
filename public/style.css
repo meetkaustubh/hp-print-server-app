@@ -653,3 +653,27 @@ body.ed-open{overflow:hidden}
 /* ---------- brand colour: Pantone 19-4062 TCX (#0F4C81) on every primary control ---------- */
 .btn.primary,.btn.primary:hover,.pickbtn,.chipbtn[aria-pressed=true],.seg input:checked+span,.opts .seg input:checked+span,.adminbar nav button[aria-selected=true]{background:var(--brand);color:var(--brand-ink);border-color:var(--brand)}
 .up-beam{background:var(--brand)}
+
+
+/* ---------- landing sections below the upload card (only while the cart is empty) ---------- */
+.landing{display:none;width:100%;max-width:560px;margin:22px auto 0;flex-direction:column;gap:16px}
+body.is-empty .landing{display:flex}
+.pricestrip{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+.pricestrip li{padding:8px 14px;border-radius:999px;background:var(--brand-soft);color:var(--brand);font-weight:700;font-size:13px}
+.why{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.whyi{display:flex;flex-direction:column;gap:4px;align-items:flex-start;padding:14px 12px;border-radius:16px;background:var(--brand-soft);color:var(--brand);min-width:0}
+.whyi b{color:var(--ink);font-size:14px}
+.whyi span{color:var(--muted);font-size:12px;line-height:1.35}
+.faq{padding:18px;text-align:left}
+.faq h2{margin:0 0 6px;font-size:18px}
+.faq details{border-top:1px solid var(--line);padding:12px 0}
+.faq details:first-of-type{border-top:0}
+.faq summary{cursor:pointer;font-weight:600;list-style:none;display:flex;justify-content:space-between;gap:12px}
+.faq summary::-webkit-details-marker{display:none}
+.faq summary::after{content:'+';color:var(--brand);font-size:20px;line-height:1}
+.faq details[open] summary::after{content:'\2212'}
+.faq details p{margin:8px 0 0;color:var(--muted);font-size:14px;line-height:1.45}
+.faq .faqcontact{margin:10px 0 0;color:var(--brand);font-weight:600;font-size:14px}
+.care{display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;padding:26px 16px 8px;color:var(--brand)}
+.care strong{font-size:26px;letter-spacing:-.3px;color:var(--ink)}
+.care span{color:var(--muted);font-size:14px;max-width:340px}

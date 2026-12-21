@@ -55,7 +55,22 @@
     $('drop').style.opacity = cfg.ready ? '' : '.5';
     $('acceptHint').textContent = `${cfg.accepts.map(e => e.toUpperCase()).join(', ')} · up to ${cfg.max_file_mb} MB each`;
     const pp = $('paperHint'); if (pp) { pp.textContent = cfg.paper_left == null ? '' : cfg.paper_left > 0 ? `${plural(cfg.paper_left, 'sheet')} of paper in the printer` : 'Printer is out of paper'; pp.classList.toggle('low', cfg.paper_left != null && cfg.paper_left < 20); show(pp, cfg.paper_left != null); }
+    renderLanding();
     if (!cfg.ready && !docs.length) showPickError(cfg.payment_ready ? 'This printer is not available right now. Please try again in a few minutes.' : 'Payments are not set up on this kiosk yet.');
+  }
+  function renderLanding() {
+    const strip = $('priceStrip'); if (!strip) return;
+    const chips = [];
+    if (cfg.price_bw > 0) chips.push(`B&W ${money(cfg.price_bw)}/page`);
+    if (cfg.allow_color && cfg.price_color > 0) chips.push(`Colour ${money(cfg.price_color)}/page`);
+    if (cfg.bulk_min_pages > 0 && cfg.bulk_price_bw > 0) chips.push(`Bulk from ${money(cfg.bulk_price_bw)}/page (${cfg.bulk_min_pages}+ pages)`);
+    strip.replaceChildren(...chips.map(t => h('li', { text: t })));
+    show(strip, chips.length > 0);
+    $('whyPrivate').textContent = cfg.retain_files ? `Files are kept for ${cfg.retention_minutes} min, then deleted.` : 'Files are deleted right after printing.';
+    $('faqFiles').textContent = `${cfg.accepts.map(e => e.toUpperCase()).join(', ')}, up to ${cfg.max_file_mb} MB each. You can pick the pages, colour and sides for every file.`;
+    $('faqCost').textContent = chips.length ? `${chips.join(' · ')}. You see the full price before you pay.` : 'You see the full price before you pay.';
+    $('faqWhere').textContent = `When printing finishes, this page tells you. It says: "${cfg.pickup_message || 'Please collect your pages from the printer.'}"`;
+    const fc = $('faqContact'); fc.textContent = cfg.support_contact ? `Need help? ${cfg.support_contact}` : ''; show(fc, !!cfg.support_contact);
   }
   function showPickError(msg) { $('pickError').textContent = msg || ''; show($('pickError'), !!msg); }
 

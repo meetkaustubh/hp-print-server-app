@@ -35,6 +35,28 @@
       <input id="file" type="file" class="sr-only" multiple>
       <div id="pickError" class="error" role="alert" hidden></div>
 
+      <section id="landing" class="landing" aria-label="About this service">
+        <ul id="priceStrip" class="pricestrip"></ul>
+        <div class="why">
+          <div class="whyi"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.500-7-10V6z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M9 12l2 2 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><b>Private</b><span id="whyPrivate">Your files are used only to print.</span></div>
+          <div class="whyi"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="8.500" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 7.500V12l3 2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><b>Quick</b><span>Prints start right after payment.</span></div>
+          <div class="whyi"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="3.500" y="6" width="17" height="12" rx="2.500" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M3.500 10h17" stroke="currentColor" stroke-width="1.8"/></svg><b>No sign-up</b><span>Just upload, pay and collect.</span></div>
+        </div>
+        <div class="faq card">
+          <h2>Have questions?</h2>
+          <details><summary>Which files can I print?</summary><p id="faqFiles">PDF and images.</p></details>
+          <details><summary>How much does it cost?</summary><p id="faqCost"></p></details>
+          <details><summary>Where do I collect my prints?</summary><p id="faqWhere"></p></details>
+          <details><summary>What if something goes wrong?</summary><p id="faqFail">If a print fails you will see it on screen. You can print it again or ask for a refund.</p></details>
+          <p id="faqContact" class="faqcontact" hidden></p>
+        </div>
+        <div class="care">
+          <svg viewBox="0 0 160 110" width="150" height="103" aria-hidden="true"><rect x="52" y="6" width="56" height="34" rx="4" fill="#fff" stroke="currentColor" stroke-width="3"/><path d="M62 18h36M62 26h24" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><rect x="18" y="36" width="124" height="46" rx="12" fill="var(--brand-soft)" stroke="currentColor" stroke-width="3"/><circle cx="118" cy="52" r="4" fill="var(--brand)"/><rect x="44" y="70" width="72" height="30" rx="4" fill="#fff" stroke="currentColor" stroke-width="3"/><path d="M54 82h52M54 90h34" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>
+          <strong>Printed with care</strong>
+          <span id="careMsg">Safe, secure and ready in minutes.</span>
+        </div>
+      </section>
+
       <div id="bulk" class="chipbar" role="group" aria-label="Apply to all documents" hidden></div>
       <div id="cartList" class="vgrid" aria-live="polite"></div>
       <button id="addMore" class="btn addmore" type="button" hidden>
